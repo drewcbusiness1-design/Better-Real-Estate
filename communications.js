@@ -6,6 +6,8 @@ const marketing = require('./marketing');
 
 const APP_URL = (process.env.APP_URL || 'http://localhost:3000').replace(/\/$/, '');
 const POSTAL_ADDRESS = String(process.env.MARKETING_POSTAL_ADDRESS || '').trim();
+const { setTimeout: wait } = require('node:timers/promises');
+const activeRetries = new Set();
 const REMINDER_DELAYS = new Set([15, 30, 60, 180, 360, 720, 1440]);
 
 function reminderDelayMinutes(user) {
@@ -144,12 +146,11 @@ async function runBroadcastCycle({ broadcastId = null, limit = 40 } = {}) {
     const users = eligibleBroadcastUsers(db, b.audience);
     const done = new Set([...(b.sentUserIds || []), ...(b.failedUserIds || [])]);
     const pending = users.filter(u => !done.has(u.id)).slice(0, Math.max(1, Math.min(100, Number(limit) || 40)));
+    const stopAt = Date.now() + 16000;
     for (const user of pending) {
+      if (Date.now() >= stopAt) break;
       try {
-        await mailer.sendAdminBroadcast(user.email, user.name, {
-          subject: b.subject, headline: b.headline, body: b.body, ctaLabel: b.ctaLabel, ctaUrl: b.ctaUrl,
-          unsubscribeUrl: marketing.unsubscribeUrl(user), preferencesUrl: `${APP_URL}/?view=settings`, postalAddress: POSTAL_ADDRESS, sender: b.sender || 'notifications'
-        });
+        await sendBroadcastEmail(b, user);
         b.sentUserIds = [...(b.sentUserIds || []), user.id];
         b.sentCount = Number(b.sentCount || 0) + 1;
         sent += 1;
@@ -174,6 +175,81 @@ async function runBroadcastCycle({ broadcastId = null, limit = 40 } = {}) {
   return { sent, broadcasts: queue.length };
 }
 
+async function sendBroadcastEmail(broadcast, user) {
+  const options = {
+    subject: broadcast.subject, headline: broadcast.headline, body: broadcast.body,
+    ctaLabel: broadcast.ctaLabel, ctaUrl: broadcast.ctaUrl, sender: broadcast.sender || 'notifications',
+    unsubscribeUrl: marketing.unsubscribeUrl(user), preferencesUrl: `${APP_URL}/?view=settings`,
+    postalAddress: POSTAL_ADDRESS, idempotencyKey: `broadcast/${broadcast.id}/${user.id}`
+  };
+  const send = () => mailer.sendAdminBroadcast(user.email, user.name, {
+    ...options, signal: AbortSignal.timeout(3000)
+  });
+  try {
+    await send();
+  } catch (error) {
+    if (error.status !== 429) throw error;
+    const delay = Math.max(1, Number(error.retryAfter) || 0);
+    if (delay > 2) throw error;
+    await wait(Math.ceil(delay * 1000) + 100);
+    await send();
+  }
+}
+
+async function retryFailedBroadcast(id) {
+  if (activeRetries.has(id)) return null;
+  activeRetries.add(id);
+  let locked = false;
+  const table = sql && tableFor('emailBroadcasts');
+  try {
+    const db = await loadDB();
+    const saved = (db.emailBroadcasts || []).find(row => row.id === id && row.status === 'sent');
+    if (!saved?.failedUserIds?.length || !saved.body) return null;
+    let broadcast = saved;
+    if (table) {
+      const [row] = await sql(`UPDATE ${table}
+        SET data = data || jsonb_build_object('retryUntil', $2::bigint)
+        WHERE id = $1 AND data->>'status' = 'sent'
+          AND COALESCE((data->>'retryUntil')::bigint, 0) < $3::bigint
+        RETURNING data`, [id, Date.now() + 60000, Date.now()]);
+      if (!row) return null;
+      locked = true;
+      broadcast = row.data;
+    }
+    const failed = new Set(broadcast.failedUserIds || []);
+    const sent = new Set(broadcast.sentUserIds || []);
+    const pending = eligibleBroadcastUsers(db, broadcast.audience).filter(user => failed.has(user.id) && !sent.has(user.id));
+    const stopAt = Date.now() + 16000;
+    let recovered = 0;
+    let attempted = 0;
+    for (const user of pending) {
+      if (Date.now() >= stopAt) break;
+      attempted += 1;
+      try {
+        await sendBroadcastEmail(broadcast, user);
+      } catch (error) {
+        console.error('[broadcast retry]', broadcast.id, user.id, error.message);
+        continue;
+      }
+      sent.add(user.id);
+      failed.delete(user.id);
+      broadcast.sentUserIds = [...sent];
+      broadcast.failedUserIds = [...failed];
+      broadcast.sentCount = sent.size;
+      broadcast.failedCount = failed.size;
+      await persistBroadcast(broadcast);
+      recovered += 1;
+    }
+    return { recovered, attempted, pending: pending.length - attempted, sentCount: sent.size, failedCount: failed.size };
+  } finally {
+    try {
+      if (locked) await sql(`UPDATE ${table} SET data = data - 'retryUntil' WHERE id = $1`, [id]);
+    } finally {
+      activeRetries.delete(id);
+    }
+  }
+}
+
 module.exports = {
   REMINDER_DELAYS,
   reminderDelayMinutes,
@@ -181,5 +257,6 @@ module.exports = {
   normalizeBroadcastInput,
   persistBroadcast,
   runUnreadReminderCycle,
-  runBroadcastCycle
+  runBroadcastCycle,
+  retryFailedBroadcast
 };

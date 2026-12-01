@@ -92,7 +92,10 @@ async function send(to, subject, html, text, extra = {}) {
   });
   if (!res.ok) {
     const body = await res.text();
-    throw new Error(`Email send failed (${res.status}): ${body.slice(0, 200)}`);
+    const error = new Error(`Email send failed (${res.status}): ${body.slice(0, 200)}`);
+    error.status = res.status;
+    error.retryAfter = res.headers.get('retry-after');
+    throw error;
   }
   return res.json();
 }
@@ -195,7 +198,7 @@ exports.sendUnreadMessageReminder = (to, name, { senderName, count = 1, listingL
     `You have ${n > 1 ? n + ' unread messages' : 'an unread message'} from ${senderName || 'a Better Real Estate member'}. Open the conversation: ${conversationUrl || APP_URL}`);
 };
 
-exports.sendAdminBroadcast = (to, name, { subject, headline, body, ctaLabel, ctaUrl, unsubscribeUrl, preferencesUrl, postalAddress, sender = 'notifications' }) => {
+exports.sendAdminBroadcast = (to, name, { subject, headline, body, ctaLabel, ctaUrl, unsubscribeUrl, preferencesUrl, postalAddress, sender = 'notifications', idempotencyKey, signal }) => {
   const safeName = esc(name || 'there');
   const safeBody = esc(body || '').replace(/\n/g, '<br>');
   const safeCta = esc(ctaLabel || 'Open Better Real Estate');
@@ -204,7 +207,7 @@ exports.sendAdminBroadcast = (to, name, { subject, headline, body, ctaLabel, cta
     `<p>Hi ${safeName},</p><p>${safeBody}</p><p style="margin:22px 0"><a href="${safeUrl}" style="background:#12222D;color:#fff;text-decoration:none;padding:12px 22px;border-radius:8px;display:inline-block;font-weight:600">${safeCta}</a></p>`,
     { unsubscribeUrl, preferencesUrl, postalAddress });
   const text = `${headline || 'An update from Better Real Estate'}\n\nHi ${name || 'there'},\n\n${body || ''}\n\n${ctaLabel || 'Open Better Real Estate'}: ${ctaUrl || APP_URL}\n\nEmail preferences: ${preferencesUrl}\nUnsubscribe: ${unsubscribeUrl}\n${APP_NAME} · ${postalAddress}`;
-  return send(to, subject || `Update from ${APP_NAME}`, html, text, { sender, replyTo: sender === 'partners' ? CONTACT_EMAIL : REPLY_TO, headers: { 'List-Unsubscribe': `<${unsubscribeUrl}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' } });
+  return send(to, subject || `Update from ${APP_NAME}`, html, text, { sender, idempotencyKey, signal, replyTo: sender === 'partners' ? CONTACT_EMAIL : REPLY_TO, headers: { 'List-Unsubscribe': `<${unsubscribeUrl}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' } });
 };
 
 exports.sendNewSignupAlert = (to, user) => {

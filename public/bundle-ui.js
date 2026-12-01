@@ -104,6 +104,54 @@ async function inspectorProfilePanel(member,onSave){
 }
 
 function broadcastHistoryCard(b){
- const w=el('details',{class:'broadcast-history-card'}),content=el('div',{class:'broadcast-history-content'});w.append(el('summary',{},[el('b',{},b.subject),el('span',{class:'hint'},[b.status,b.sentCount+' sent',b.failedCount+' failed',b.scheduledAt?new Date(b.scheduledAt).toLocaleString():null].filter(Boolean).join(' · '))]),content);let loaded=false,inFlight=false;
- const load=async()=>{if(inFlight)return;inFlight=true;content.replaceChildren(el('p',{class:'hint'},'Loading email contents…'));try{const {broadcast:d}=await api('GET','/api/admin/email-center/broadcasts/'+encodeURIComponent(b.id));content.replaceChildren(el('p',{class:'hint'},'From: '+(d.sender==='partners'?'partners@betterrealestate.org':'notifications@betterrealestate.org')),el('h4',{},d.headline||d.subject));if(d.body===null||d.body===undefined)content.append(el('p',{class:'hint'},'Email body was not retained for this older broadcast.'));else content.append(el('p',{class:'broadcast-body'},d.body));if(d.ctaLabel)content.append(el('p',{},'Button: '+d.ctaLabel));if(d.ctaUrl)content.append(el('p',{class:'hint'},d.ctaUrl));loaded=true;}catch(e){content.replaceChildren(el('p',{class:'errmsg'},e.message),serviceAction('Retry email contents',load));}finally{inFlight=false;}};w.ontoggle=()=>{if(w.open&&!loaded)load();};return w;
+ const card = el('details', {class:'broadcast-history-card'});
+ const content = el('div', {class:'broadcast-history-content'});
+ const counts = el('span', {class:'hint'});
+ const updateCounts = row => {
+   counts.textContent = [row.status, row.sentCount+' sent', row.failedCount+' failed', row.scheduledAt && new Date(row.scheduledAt).toLocaleString()].filter(Boolean).join(' · ');
+ };
+ updateCounts(b);
+ card.append(el('summary', {}, [el('b', {}, b.subject), counts]), content);
+ const path = '/api/admin/email-center/broadcasts/' + encodeURIComponent(b.id);
+ let loaded = false, inFlight = false;
+ const load = async () => {
+   if (inFlight) return;
+   inFlight = true;
+   content.replaceChildren(el('p', {class:'hint'}, 'Loading email contents…'));
+   try {
+     const {broadcast} = await api('GET', path);
+     updateCounts(broadcast);
+     content.replaceChildren(el('p', {class:'hint'}, 'From: ' + (broadcast.sender === 'partners' ? 'partners@betterrealestate.org' : 'notifications@betterrealestate.org')),
+       el('h4', {}, broadcast.headline || broadcast.subject),
+       broadcast.body == null ? el('p', {class:'hint'}, 'Email body was not retained for this older broadcast.') : el('p', {class:'broadcast-body'}, broadcast.body));
+     if (broadcast.ctaLabel) content.append(el('p', {}, 'Button: ' + broadcast.ctaLabel));
+     if (broadcast.ctaUrl) content.append(el('p', {class:'hint'}, broadcast.ctaUrl));
+     if (broadcast.status === 'sent' && broadcast.body && broadcast.failedCount > 0) {
+       const notice = el('p', {role:'status', class:'hint'});
+       const retry = el('button', {class:'btn-ghost', type:'button', onclick: async () => {
+         retry.disabled = true;
+         notice.textContent = 'Retrying failed sends…';
+         try {
+           const result = await api('POST', path + '/retry-failed', {});
+           updateCounts({...broadcast, ...result});
+           notice.textContent = result.recovered + ' sent on retry. ' + result.failedCount + ' still recorded as failed.';
+           if (result.pending) notice.textContent += ' ' + result.pending + ' eligible recipients were deferred.';
+           retry.hidden = result.failedCount === 0 || result.attempted === 0;
+         } catch (error) {
+           notice.textContent = error.message;
+         } finally {
+           retry.disabled = false;
+         }
+       }}, 'Retry failed sends');
+       content.append(retry, notice);
+     }
+     loaded = true;
+   } catch (error) {
+     content.replaceChildren(el('p', {class:'errmsg'}, error.message), serviceAction('Retry email contents', load));
+   } finally {
+     inFlight = false;
+   }
+ };
+ card.ontoggle = () => { if (card.open && !loaded) load(); };
+ return card;
 }
