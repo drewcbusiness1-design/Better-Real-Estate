@@ -2717,6 +2717,17 @@ app.post('/api/admin/users/:id/remind-verification',requireAuth,requireAdmin,asy
 app.get('/api/admin/email-center/broadcasts/:id',requireAuth,requireAdmin,(req,res)=>{
  const b=(req.db.emailBroadcasts||[]).find(b=>b.id===req.params.id);if(!b)return res.status(404).json({error:'Broadcast not found.'});res.json({broadcast:{id:b.id,subject:b.subject,headline:b.headline??null,body:b.body??null,ctaLabel:b.ctaLabel??null,ctaUrl:b.ctaUrl??null,sender:b.sender||'notifications',status:b.status,scheduledAt:b.scheduledAt,createdAt:b.createdAt,sentCount:Number(b.sentCount||0),failedCount:Number(b.failedCount||0)}});
 });
+app.post('/api/admin/email-center/broadcasts/:id/retry-failed', requireAuth, requireAdmin, async (req, res) => {
+  if (!marketing.configured()) return res.status(503).json({ error: 'Broadcast email is unavailable. Check Email Center mail health.' });
+  try {
+    const result = await communications.retryFailedBroadcast(req.params.id);
+    if (!result) return res.status(409).json({ error: 'No recorded failures are available to retry, or a retry is already in progress.' });
+    res.json(result);
+  } catch (error) {
+    console.error('[broadcast retry]', req.params.id, error.message);
+    res.status(502).json({ error: 'The retry was interrupted. Refresh the broadcast history for the latest counts.' });
+  }
+});
 function adminEditableProfile(u){return {name:u.name||'',username:u.username||'',phone:u.phone||'',bio:u.bio||'',location:u.location||'',investmentMarkets:u.investmentMarkets||[]};}
 function adminProfileVersion(u){return crypto.createHash('sha256').update(JSON.stringify(adminEditableProfile(u))).digest('hex');}
 function adminProfileView(u,db){const s=u.settings||{},sp=s.serviceProfile||{},application=(db?.affiliateApplications||[]).find(a=>a.userId===u.id),affiliateApplication=application?{status:application.status,createdAt:application.createdAt||null,termsAcceptedAt:application.termsAcceptedAt||null}:(u.roles||[u.role]).includes('affiliate')?{status:'not_submitted',createdAt:null,termsAcceptedAt:null}:null;return {...safeActivityUser(u),...adminEditableProfile(u),affiliateApplication,emailContactEligible:communications.eligibleBroadcastUsers(db||{users:[]},{kind:'selected',userIds:[u.id]}).length===1,avatarUrl:u.avatarUrl||null,emailVerified:!!u.emailVerified,verificationPending:!!u.verificationPending,companyId:u.companyId||null,buyBox:u.buyBox?{states:u.buyBox.states||[],propertyTypes:u.buyBox.propertyTypes||[],minPrice:u.buyBox.minPrice??null,maxPrice:u.buyBox.maxPrice??null}:null,serviceProfile:{enabled:!!s.serviceProvider,businessName:sp.businessName||'',description:sp.description||'',categories:s.serviceTypes||[],areas:sp.areas||[],availability:sp.availability||'',pricing:sp.pricing||'',photos:sp.photos||[]},membershipHistory:(db?.membershipGrants||[]).filter(g=>g.userId===u.id).slice(-20).map(g=>({plan:g.tier,createdAt:g.createdAt,until:g.expiresAt,reason:g.reason,revokedAt:g.revokedAt})),profileVersion:adminProfileVersion(u),profileChanges:(u.adminProfileChanges||[]).slice(-10)};}
