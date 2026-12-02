@@ -816,10 +816,10 @@ function renderHome() {
 
 function renderWhyBetter() {
   const reasons = [
-    ['network', 'Social media built for real estate', 'Follow investors, wholesalers, and service pros. See what people in your market are sharing and build a network around the work you actually do.', 'Explore the social network', 'Network & Messages'],
-    ['shop', 'Furnish and finish a property', 'Shop for furniture, flooring, fixtures, and cabinet hardware in Better’s Marketplace. Members can also list eligible items left over from a rehab.', 'Explore the shop', 'Marketplace'],
-    ['home', 'See where the community is active', 'Market Hubs show where Better members invest and post properties, state by state. Get a sense of where the community is active before you pick a market to explore.', 'Explore Market Hubs', 'Market Hubs'],
-    ['search', 'A community for the trades, too', 'Contractors and other property pros can show their work on Better. Members can find them by trade and area, browse their portfolios, and ask for a quote.', 'Explore property services', 'Property Services']
+    ['network', 'Social media built for real estate', 'Follow investors, wholesalers, and service pros. See what they’re sharing in your market and build relationships around the work you do.', 'Explore the social network', 'Network & Messages'],
+    ['shop', 'Furnish and finish a property', 'Shop for furniture, flooring, fixtures, and hardware. Members can also sell eligible items left over from a rehab.', 'Explore the shop', 'Marketplace'],
+    ['markets', 'See where the community is active', 'Market Hubs show where Better members are looking to invest and where they’re posting properties, state by state.', 'Explore Market Hubs', 'Market Hubs'],
+    ['services', 'A community for the trades, too', 'Find contractors and property pros by trade and area. See their work and request a quote in Better.', 'Explore property services', 'Property Services']
   ];
   return el('section', { id: 'why-better', class: 'home-why', tabindex: '-1', 'aria-labelledby': 'why-better-title' },
     el('div', { class: 'homewide home-why-layout' }, [
@@ -838,13 +838,21 @@ function renderWhyBetter() {
           ])
         ])
       ]),
-      el('ul', { class: 'home-why-list' }, reasons.map(([icon, title, description, action, demo]) =>
+      el('ul', { class: 'home-why-list' }, reasons.map(([art, title, description, action, demo]) =>
         el('li', { class: 'home-why-reason' }, [
-          el('span', { class: 'homecap-icon' }, iconSvg(icon, 20)),
-          el('div', {}, [
+          el('div', { class: 'home-why-reason-copy' }, [
             el('h3', {}, title), el('p', {}, description),
-            el('button', { class: 'home-why-action', type: 'button', 'aria-haspopup': 'dialog', onclick: () => openHomeFeature(demo) }, action)
-          ])
+            el('button', { class: 'btn-primary home-why-action', type: 'button', 'aria-haspopup': 'dialog', onclick: () => openHomeFeature(demo) }, [
+              action, el('span', { 'aria-hidden': 'true' }, '→')
+            ])
+          ]),
+          el('span', {
+            class: 'home-why-art', 'data-art': art, 'aria-hidden': 'true',
+            onclick: event => {
+              event.currentTarget.parentElement.querySelector('.home-why-action').focus({ preventScroll: true });
+              openHomeFeature(demo);
+            }
+          })
         ])
       ))
     ]));
@@ -982,7 +990,7 @@ function capability(title, description, icon) {
 function renderPublicNavigation() {
   const nav = el('nav', { class: 'public-navigation', 'aria-label': 'Explore Better Real Estate' });
   const menu = (label, items) => {
-    const summary = el('summary', {}, [label, el('span', { 'aria-hidden': 'true' }, '⌄')]);
+    const summary = el('summary', {}, label);
     const dropdown = el('details', { class: 'public-dropdown' },
       [summary, el('div', { class: 'public-dropdown-items' }, items)]);
     dropdown.addEventListener('toggle', () => {

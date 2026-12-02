@@ -39,6 +39,7 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
   }
   const nav=sandbox.renderPublicNavigation();
   for(const section of ['Why Better','Listings','Tools','Download','Marketplace','AI Deal Analysis','Pricing']) assert(nav.text.includes(section),section);
+  assert.equal(all(nav,e=>e.tag==='summary')[0].text,'Tools');
   assert.deepEqual(Array.from(nav.children, item => item.tag === 'details' ? item.children[0].text.trim().split(' ')[0] : item.attrs['aria-label'] || item.text),
     ['Why Better', 'Listings', 'Pricing', 'Tools', 'Download']);
   assert.equal(all(nav,e=>e.tag==='a'&&e.text==='Why Better')[0].attrs.href,'/#why-better');
@@ -48,6 +49,9 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
   assert.equal(all(home,e=>e.tag==='a'&&e.text==='Learn wholesaling free')[0].attrs.href,'/?view=learn');
   const why=all(home,e=>e.attrs.id==='why-better')[0];
   assert.equal(all(why,e=>e.tag==='h3').length,5);
+  assert.deepEqual(all(why,e=>e.className==='home-why-art').map(e=>e.attrs['data-art']),
+    ['network','shop','markets','services']);
+  assert.equal(all(why,e=>e.tag==='button'&&e.className==='btn-primary home-why-action'&&e.attrs['aria-haspopup']==='dialog').length,4);
   assert.equal(all(why,e=>e.className==='mascot-home').length,1);
   assert(!why.text.includes('buyer matching'));
   sandbox.applyRouteParams(new URLSearchParams('view=auth&mode=signup&next=learn'));
