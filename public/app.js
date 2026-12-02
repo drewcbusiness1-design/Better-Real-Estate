@@ -180,7 +180,7 @@ const cents = c => '$' + (c / 100).toFixed(2).replace(/\.00$/, '');
 const initials = n => (n || '?').split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase();
 const applyTheme = t => document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light');
 
-const ROUTED_VIEWS = new Set(['manageproperties','feedback','services','servicesdirectory','preview','support','home','pricing','auth','feed','detail','shop','cart','shopitem','sellitem','shopmanage','shopedit','orders','settings','me','profile','saved','messages','chat','network','workspace','upgrade','compose','buybox','promote','analytics','wallet','offers','boostpicker','companyworkspace','company','companyjoin','buyerportal','leaderboard','insights','admin','emailcenter','memberships','suppliers','fulfilment','reports','dealbuilder','buyercrm','commandcenter','search','savedsearches','pipeline','dealcalendar','markethubs','titledirectory','dealroom','transactionhub','affiliate','intake','learn','about','terms','privacy','contact','faq','forgot']);
+const ROUTED_VIEWS = new Set(['manageproperties','feedback','services','servicesdirectory','preview','support','home','earn','pricing','auth','feed','detail','shop','cart','shopitem','sellitem','shopmanage','shopedit','orders','settings','me','profile','saved','messages','chat','network','workspace','upgrade','compose','buybox','promote','analytics','wallet','offers','boostpicker','companyworkspace','company','companyjoin','buyerportal','leaderboard','insights','admin','emailcenter','memberships','suppliers','fulfilment','reports','dealbuilder','buyercrm','commandcenter','search','savedsearches','pipeline','dealcalendar','markethubs','titledirectory','dealroom','transactionhub','affiliate','intake','learn','about','terms','privacy','contact','faq','forgot']);
 const dealIntent = value => ['buyer', 'seller'].includes(value) ? value : null;
 const previewListingId = value => /^[a-z0-9_-]{1,80}$/i.test(value || '') ? value : null;
 
@@ -324,7 +324,7 @@ async function boot() {
   else if (state.user) state.view = requestedView && ROUTED_VIEWS.has(requestedView) && !['home','auth'].includes(requestedView) ? requestedView : defaultMemberDashboard();
   else if (state.companyInviteToken) { state.view = 'auth'; state.authMode = 'signup'; }
   else {
-    const publicWithoutAccount = new Set(['home','auth','preview','pricing','about','terms','privacy','contact','faq','forgot','buyerportal','affiliate']);
+    const publicWithoutAccount = new Set(['home','auth','preview','earn','pricing','about','terms','privacy','contact','faq','forgot','buyerportal','affiliate']);
     if (requestedView && ROUTED_VIEWS.has(requestedView) && !publicWithoutAccount.has(requestedView)) {
       state.postAuthTarget = {
         view: requestedView,
@@ -728,7 +728,7 @@ async function renderApp() {
     me: renderMe, profile: renderProfile, settings: renderSettings, buybox: renderBuyBox,
     promote: renderPromote, leaderboard: renderLeaderboard, admin: renderAdmin, emailcenter: renderEmailCenter, memberships: renderMemberships,
     wallet: renderWallet, shop: renderShop, cart: renderCart, shopitem: renderShopItem, sellitem: renderSellItem, shopmanage: renderShopManage, shopedit: renderShopEdit, offers: renderOffers,
-    pricing: () => renderUpgrade(true), upgrade: renderUpgrade, analytics: renderAnalytics, orders: renderOrders, suppliers: renderSuppliers, fulfilment: renderFulfilment, reports: renderReports,
+    earn: renderEarn, pricing: () => renderUpgrade(true), upgrade: renderUpgrade, analytics: renderAnalytics, orders: renderOrders, suppliers: renderSuppliers, fulfilment: renderFulfilment, reports: renderReports,
     boostpicker: renderBoostPicker, workspace: renderWorkspace, companyworkspace: renderCompanyWorkspace, company: renderCompany, companyjoin: renderCompanyJoin, buyerportal: renderBuyerPortal, insights: renderDemandInsights, dealbuilder: renderDealBuilder, buyercrm: renderBuyerCRM, commandcenter: renderCommandCenter, search: renderUniversalSearch, savedsearches: renderSavedSearches, pipeline: renderPipeline, dealcalendar: renderDealCalendar, markethubs: renderMarketHubs, titledirectory: renderTitleDirectoryPage, dealroom: renderDealRoom, transactionhub: renderTransactionHub, affiliate: renderAffiliateCenter, support: renderSupportChat, intake: renderDealIntake, learn: renderLearnWholesaling,
     about: pageAbout, terms: pageTerms, privacy: pagePrivacy, contact: pageContact, faq: pageFaq,
     forgot: renderForgot, reset: renderReset, verify: renderVerify
@@ -987,6 +987,56 @@ function capability(title, description, icon) {
   ]);
 }
 
+function renderEarn() {
+  const referralCode = state.user?.referralCode;
+  const reward = state.pricing?.referralBonus;
+  const amount = typeof reward === 'number' && reward > 0 ? cents(reward) : '$1';
+  const referralAction = referralCode
+    ? el('button', { class: 'btn-primary', type: 'button', onclick: () => shareNative({
+      kind: 'join', title: 'Join me on Better Real Estate', text: 'A real estate network for investors, wholesalers, buyers, and property pros.'
+    }) }, 'Share your referral link')
+    : state.user
+      ? el('a', { href: '/?view=me', class: 'btn-primary' }, 'Open your profile')
+      : el('a', { href: '/?view=auth&mode=signup', class: 'btn-primary' }, 'Join Better to refer friends');
+  const programs = [
+    {
+      id: 'affiliate', title: 'Affiliate program', highlight: '30% base cash commission',
+      description: 'Apply for affiliate access. Once approved, use your tracked link to promote Better. You earn a one-time commission on a referred customer’s first eligible paid membership.',
+      detail: 'Qualifying affiliates in the top five can earn up to 40% under the leaderboard rules. Earnings have a three-day hold before withdrawal. Free signups and renewals do not qualify.',
+      action: el('a', { href: '/?view=affiliate', class: 'btn-primary' }, state.user ? 'Open Affiliate Center' : 'Explore the affiliate program')
+    },
+    {
+      id: 'referral', title: 'Referral program', highlight: amount + ' in Better Credits for each of you',
+      description: 'Share your personal referral link. If someone joins through it and completes their first qualifying purchase, you both receive Better Credits.',
+      detail: 'Use Better Credits on eligible Better purchases, including membership checkout. Credits cannot be withdrawn as cash.',
+      action: referralAction
+    },
+    {
+      id: 'careers', title: 'Future jobs', highlight: 'No positions listed',
+      description: 'As Better grows, we may open roles for people who want to help build and support our real estate community.',
+      detail: 'When a role opens, this page will list the position, requirements, and how to apply.'
+    }
+  ];
+  return el('div', { class: 'page public-earn' }, [
+    el('header', { class: 'earn-heading' }, [
+      el('h1', {}, 'Earn with Better'),
+      el('p', {}, 'Earn cash commissions as an approved affiliate, invite friends for Better Credits, or check back for future roles.')
+    ]),
+    el('div', { class: 'earn-programs' }, programs.map(program =>
+      el('article', { class: 'earn-program', 'aria-labelledby': 'earn-' + program.id }, [
+        el('div', { class: 'earn-program-art', 'data-program': program.id, 'aria-hidden': 'true' }),
+        el('div', { class: 'earn-program-content' }, [
+          el('h2', { id: 'earn-' + program.id }, program.title),
+          el('p', { class: 'earn-program-highlight' }, program.highlight),
+          el('p', {}, program.description),
+          el('p', { class: 'earn-program-detail' }, program.detail),
+          program.action
+        ])
+      ])
+    ))
+  ]);
+}
+
 function renderPublicNavigation() {
   const nav = el('nav', { class: 'public-navigation', 'aria-label': 'Explore Better Real Estate' });
   const menu = (label, items) => {
@@ -1015,7 +1065,8 @@ function renderPublicNavigation() {
     openHomeFeature(title);
   } }, title);
   nav.append(
-    el('a', { href: '/#why-better', class: 'public-nav-link' }, 'Why Better'),
+    el('a', { href: '/?view=earn', class: 'public-nav-link',
+      'aria-current': state.view === 'earn' ? 'page' : null }, 'Earn'),
     el('a', { href: '/?view=preview&intent=buyer', class: 'public-nav-link',
       'aria-current': state.view === 'preview' && state.previewIntent === 'buyer' ? 'page' : null }, 'Listings'),
     el('a', { href: '/?view=pricing', class: 'public-nav-link',
@@ -5696,6 +5747,7 @@ function renderFooter() {
   const links = [['about','About'],['faq','FAQ'],['affiliate','Affiliate'],['terms','Terms'],['privacy','Privacy'],['contact','Contact']];
   const row = el('div', { class: 'footlinks' });
   links.forEach(([v, l]) => row.appendChild(el('a', { onclick: () => go(v) }, l)));
+  row.appendChild(el('a', { href: '/?view=earn' }, 'Earn'));
   row.appendChild(el('a', { href:'/guides/' }, 'Real estate guides'));
   window.BetterCookieNotice?.mountSettings(row);
   f.appendChild(el('div', { class: 'footinner' }, [

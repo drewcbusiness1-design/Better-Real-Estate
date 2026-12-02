@@ -1949,3 +1949,35 @@ html:has(.home-preview-dialog[open]) { overflow: hidden; }
     }
   }
 }
+
+
+/* Public Earn page */
+.public-earn { width: min(1120px, calc(100% - 32px)); max-width: none; padding: clamp(32px, 6vw, 74px) 0; }
+.earn-heading { max-width: 620px; margin-bottom: clamp(24px, 4vw, 42px); }
+.earn-heading h1 { margin: 0 0 10px; font-size: clamp(38px, 5.5vw, 66px); letter-spacing: -.055em; line-height: 1; }
+.earn-heading p { margin: 0; color: var(--ink-soft); font-size: clamp(15px, 2vw, 18px); line-height: 1.5; }
+.earn-programs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(12px, 2vw, 22px); }
+.earn-program {
+  display: flex; min-width: 0; flex-direction: column; overflow: hidden;
+  border: 1px solid var(--line-strong); border-radius: 17px; background: var(--surface);
+}
+.earn-program-art {
+  aspect-ratio: 1; border-bottom: 1px solid var(--line);
+  background: var(--surface-2) url('/earn-illustrations.webp') left top / 200% 200% no-repeat;
+}
+.earn-program-art[data-program="referral"] { background-position: right top; }
+.earn-program-art[data-program="careers"] { background-position: left bottom; }
+.earn-program-content { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: 11px; padding: clamp(15px, 2.4vw, 24px); }
+.earn-program h2 { margin: 0; font-size: clamp(21px, 2.7vw, 30px); letter-spacing: -.04em; line-height: 1.08; }
+.earn-program p { margin: 0; color: var(--ink-soft); line-height: 1.48; }
+.earn-program .earn-program-highlight { color: var(--accent-text); font-weight: 750; }
+.earn-program .earn-program-detail { font-size: 14px; padding-bottom: 4px; }
+.earn-program .btn-primary {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 44px; max-width: 100%;
+  margin-top: auto; padding: 10px 14px; font-size: 14px; line-height: 1.25; text-align: center; text-decoration: none;
+}
+.earn-program .btn-primary:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 3px; }
+@media (max-width: 730px) {
+  .earn-programs { grid-template-columns: 1fr; }
+  .public-earn { max-width: 465px; }
+}
