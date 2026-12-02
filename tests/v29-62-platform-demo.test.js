@@ -34,7 +34,7 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
   assert.equal(home.children[0].className,'homehero');
   assert.equal(all(home.children[0],e=>e.className.includes('public-property-card')).length,1);
   assert.equal(home.children[1].className,'home-tool-section home-scroll-section');
-  for (const section of ['Try the tools','Better Dispo','Buyers Looking','Network & Messages','Wholesale Teams','Why Better','Know what buyers want before you post','Follow the people behind the deals','Keep the property with the conversation','Better teaches you how','Make better your standard.']) {
+  for (const section of ['Try the tools','Better Dispo','Buyers Looking','Network & Messages','Wholesale Teams','Why Better','Social media built for real estate','Furnish and finish a property','Find and post investment properties','Find the people who can do the work','Better teaches you how','Make better your standard.']) {
     assert(home.text.includes(section), section);
   }
   const nav=sandbox.renderPublicNavigation();
@@ -46,7 +46,10 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
   assert.equal(all(nav,e=>e.tag==='a'&&e.text==='Pricing')[0].attrs.href,'/?view=pricing');
   assert.equal(all(nav,e=>e.tag==='a'&&e.text==='Download')[0].attrs.href,'https://apps.apple.com/us/app/better-real-estate/id6828996701');
   assert.equal(all(home,e=>e.tag==='a'&&e.text==='Learn wholesaling free')[0].attrs.href,'/?view=learn');
-  assert.equal(all(home,e=>e.className==='mascot-home').length,1);
+  const why=all(home,e=>e.attrs.id==='why-better')[0];
+  assert.equal(all(why,e=>e.tag==='h3').length,5);
+  assert.equal(all(why,e=>e.className==='mascot-home').length,1);
+  assert(!why.text.includes('buyer matching'));
   sandbox.applyRouteParams(new URLSearchParams('view=auth&mode=signup&next=learn'));
   assert.equal(sandbox.state.postAuthTarget.view,'learn');
   assert(sandbox.routeUrl().includes('next=learn'));

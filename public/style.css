@@ -1892,6 +1892,10 @@ html:has(.home-preview-dialog[open]) { overflow: hidden; }
 .public-pricing > .sub { max-width: 64ch; margin-bottom: 24px; }
 .public-pricing .tierribbon { display: none; }
 .public-pricing-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-top: 22px; }
+@media (min-width: 901px) {
+  .home-why-course { grid-template-columns: 1fr; padding: 18px 22px 22px; }
+  .home-why-dog { width: min(100%, 150px); margin-inline: auto; }
+}
 @media (max-width: 900px) {
   .homehero-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

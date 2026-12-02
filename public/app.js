@@ -816,23 +816,24 @@ function renderHome() {
 
 function renderWhyBetter() {
   const reasons = [
-    ['search', 'Know what buyers want before you post', 'Wholesaling a deal? Check Buyers Looking for target markets, property types, and budgets. Use Better Dispo to look for a fit before you write your pitch.', 'See how buyer matching works', 'Better Dispo'],
-    ['network', 'Follow the people behind the deals', 'A property shows you what’s for sale. The feed and member profiles show you who’s active in your market. Follow the people whose deals fit your criteria, then build the relationship over time.', 'Try the network preview', 'Network & Messages'],
-    ['home', 'Keep the property with the conversation', 'When a listing sparks a conversation, Better can keep that property attached to the chat. Open the deal from the conversation when it’s time to revisit the details or talk through an offer.', 'Browse recent listings', null]
+    ['network', 'Social media built for real estate', 'Follow investors, wholesalers, and service pros. See what people in your market are sharing and build a network around the work you actually do.', 'Explore the social network', 'Network & Messages'],
+    ['shop', 'Furnish and finish a property', 'Shop for furniture, flooring, fixtures, and cabinet hardware in Better’s Marketplace. Members can also list eligible items left over from a rehab.', 'Explore the shop', 'Marketplace'],
+    ['home', 'Find and post investment properties', 'See what’s on the market from other Better members, or post a property you’re looking to sell. Start with the latest listings, right from the homepage.', 'Browse recent listings', null],
+    ['search', 'Find the people who can do the work', 'Search the Better Service Network by trade and area, look through provider portfolios, and request a quote for your property project.', 'Explore property services', 'Property Services']
   ];
   return el('section', { id: 'why-better', class: 'home-why', tabindex: '-1', 'aria-labelledby': 'why-better-title' },
     el('div', { class: 'homewide home-why-layout' }, [
       el('div', { class: 'home-why-intro' }, [
         el('header', { class: 'home-section-heading' }, [
           el('h2', { id: 'why-better-title' }, 'Why Better'),
-          el('p', {}, 'See who’s buying, follow who’s finding deals, and keep the property in the conversation.')
+          el('p', {}, 'Learn the business, meet your real estate community, and get a property ready for what’s next.')
         ]),
         el('div', { class: 'home-why-course' }, [
           el('div', { class: 'home-why-dog' },
             createBetterMascotRig({ variant: 'home', label: 'Better Dog, a golden retriever in sunglasses' })),
           el('div', { class: 'home-why-course-copy' }, [
             el('h3', {}, 'Better teaches you how'),
-            el('p', {}, 'The free Learn Wholesaling course takes you from finding a deal to working with buyers, with practice in Better’s tools.'),
+            el('p', {}, 'New to real estate? Start with the free Learn Wholesaling course. Learn what to do at each step, then practice it in the same tools you’ll use on your own deals.'),
             el('a', { class: 'btn-primary home-why-course-link', href: '/?view=learn' }, 'Learn wholesaling free')
           ])
         ])
@@ -3255,7 +3256,7 @@ function tutorialStepsFor(tier=tutorialTier()){
  {view:'servicesdirectory',selector:'.service-workspace',min:0,release:84,title:'Find property services',copy:'Services, Find services, Messages, Network and Profile stay in the service workspace. Main dashboard returns to the full platform. Search providers and request quotes; verify qualifications directly.'},
  {view:'affiliate',selector:'.affiliate-center',min:0,release:73,title:'Individual commission agreements',copy:'Admin can propose a personal commission rate. Review and accept it in Affiliate Center to activate it for future eligible first paid memberships. A custom rate replaces automatic leaderboard increases until you accept a return to automatic rates. Past earnings keep their original rate.'},
  {view:'home',selector:'.home-listing-section',min:0,release:81,title:'See the latest property before joining',copy:'The latest listing sits beside Join Better. Select View property details to sign in or create an account and continue to that property.'},
- {view:'home',selector:'.homecap-panel',min:0,release:81,title:'Try a tool from the homepage',copy:'Use the Tools menu or Try the tools to explore buyer criteria, messages, distribution and team assignments with sample data. Visit Why Better for the free wholesaling course and Pricing to compare web plans.'},
+ {view:'home',selector:'.homecap-panel',min:0,release:81,title:'Try a tool from the homepage',copy:'Use the Tools menu or Try the tools to explore buyer criteria, messages, distribution and team assignments with sample data. Visit Why Better to explore the social network, free course, Marketplace, listings, and property services. Visit Pricing to compare web plans.'},
  {view:'home',selector:'#sitefooter',min:0,release:73,title:'Public real estate guides',copy:'Open Real estate guides in the footer for free guides to posting wholesale properties, finding buyers and reviewing deal evidence. Property Share links provide a branded preview; share only information you are authorized to publish.'},
  {view:'settings',selector:'#app .page',min:0,release:71,title:'Advertising measurement preferences',copy:'Optional Meta Pixel measures public marketing page visits. You can turn advertising measurement off in Settings. Private pages and browser privacy signals are respected; email and phone preferences are separate.'},
  {view:'pipeline',selector:'.pipeline-room-button',min:1,release:79,title:'Open the linked deal room',copy:'Use Deal room on a linked pipeline card to open that property’s existing room. Access still follows the property’s permissions.'},
