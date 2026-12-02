@@ -13,7 +13,7 @@ vm.createContext(sandbox);
 function extract(name){const m=source.match(new RegExp('^(?:async )?function '+name+'\\(','m'));assert(m,name);const tail=source.slice(m.index+m[0].length),next=tail.search(/^(?:async )?function /m);return source.slice(m.index,next<0?source.length:m.index+m[0].length+next);}
 vm.runInContext(source.slice(source.indexOf('const ROUTED_VIEWS'),source.indexOf('function writeRoute')),sandbox);
 vm.runInContext(source.slice(source.indexOf('/* Shared screen context:'),source.indexOf('function renderHome()')),sandbox);
-for(const name of ['renderHome','renderHomeListing','renderPublicPropertyCard','capability','proofItem','homeFeature','teamPoint','canEditProperty','renderFeed','propertyCard','renderDetail','dealCalculator','renderProfile','renderChat','renderPipeline','renderDealRoom'])vm.runInContext(extract(name),sandbox);
+for(const name of ['renderHome','renderHomeListing','renderPublicPropertyCard','capability','renderPublicNavigation','canEditProperty','renderFeed','propertyCard','renderDetail','dealCalculator','renderProfile','renderChat','renderPipeline','renderDealRoom'])vm.runInContext(extract(name),sandbox);
 const all=(e,p)=>!(e instanceof Element)?[]:[...(p(e)?[e]:[]),...e.children.flatMap(x=>all(x,p))];
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 (async()=>{
@@ -31,10 +31,15 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
   assert.equal(cards.length,1);
   assert(cards[0].text.includes('Trenton, NJ'));
   assert(cards[0].text.includes('Seller confirmed 1 day ago'));
-  assert(home.text.includes('Connect around a deal'));
-  for (const section of ['One professional real estate workspace','Find opportunities','Better Dispo','Buyers Looking','Wholesale Teams','Marketplace','Make better your standard.']) {
+  assert.equal(home.children[0].className,'homehero');
+  assert.equal(all(home.children[0],e=>e.className.includes('public-property-card')).length,1);
+  assert.equal(home.children[1].className,'home-tool-section home-scroll-section');
+  for (const section of ['Try the tools','Better Dispo','Buyers Looking','Network & Messages','Wholesale Teams','Make better your standard.']) {
     assert(home.text.includes(section), section);
   }
+  const nav=sandbox.renderPublicNavigation();
+  for(const section of ['Products','Platforms','Marketplace','AI Deal Analysis','Pricing']) assert(nav.text.includes(section),section);
+  assert.equal(all(nav,e=>e.tag==='a'&&e.text==='Pricing')[0].attrs.href,'/?view=pricing');
   assert.equal(all(cards[0],e=>e.tag==='img').length,1);
   assert.equal(all(cards[0],e=>e.tag==='img')[0].attrs.src,'/api/img/11111111-1111-4111-8111-111111111111.jpg');
   const noPhoto=sandbox.renderPublicPropertyCard({id:'live-property',market:'Trenton, NJ',asking:100000,confirmedDaysAgo:null,photo:null});
@@ -43,6 +48,7 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
   signup.events.click({button:0,preventDefault(){}});
   assert.equal(sandbox.state.authMode,'signup');
   const detail=all(cards[0],e=>e.tag==='a')[0];
+  assert(detail.className.includes('btn-primary'));
   assert(detail.attrs.href.includes('property=live-property'));
   detail.events.click({button:0,preventDefault(){}});
   assert.equal(sandbox.state.authDealIntent,'buyer');
@@ -56,7 +62,7 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
   const unavailable=sandbox.renderHome();
   await tick();
   assert(unavailable.text.includes('The latest listing is temporarily unavailable.'));
-  assert(!unavailable.text.includes('Try the'));
+  assert(unavailable.text.includes('Try the tools'));
   console.log('PASS homepage latest listing, CTA, selected-property signup, empty and unavailable states, and retired demo route');
 sandbox.verifyBanner=()=>null;sandbox.trialBar=()=>null;sandbox.state={view:'feed',user:{id:'real-member'},feedMode:'for-you',access:{pro:true}};sandbox.api=async(method,path)=>{liveCalls++;assert.equal(path,'/api/feed?mode=for-you');return {feed:[{id:'live-property',address:'Live property',city:'Real market',ownerId:'real-owner',ownerName:'Real owner',propertyType:'Single family',asking:100000,photos:[]}],access:{pro:true}};};const live=await sandbox.renderFeed();assert(live.text.includes('Live property'));assert(!live.text.includes('SAMPLE'));assert.equal(liveCalls,1);assert.equal(sandbox.state.user.id,'real-member');console.log('PASS production renderer default retains live API context');
 sandbox.state={view:'dealroom',detailId:'real-property',user:{id:'real-member'}};sandbox.renderVault=async()=>new Element('div');sandbox.api=async(method,path)=>{if(path.endsWith('/deal-room'))return {room:{stage:'intake',tasks:[]},listing:{address:'Live property',city:'Real market'},canManage:true,messages:[],offers:[]};if(path.endsWith('/comp-board'))return {board:{comps:[]}};if(path.endsWith('/activity'))return {activity:[]};throw Error(path);};const room=await sandbox.renderDealRoom();assert(room.text.includes('Transaction tools'));assert(room.text.includes('Collaborative comp board'));assert(all(room,e=>e.className==='ops-card deal-tools').length===1);console.log('PASS production Deal room retains full transaction tools');
