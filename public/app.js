@@ -474,7 +474,9 @@ function createBetterMascotRig({variant='header',label='Better mascot',hidden=fa
   const svg=rig.querySelector('.mascot-svg');svg.append(rig.querySelector('.mascot-arm-left'),rig.querySelector('.mascot-arm-right'));
   const now=performance.now();
   rig._mascot={current:mascotNeutral(),target:mascotNeutral(),velocity:{},mood:'idle',pointer:{x:0,y:0,last:0},gaze:{x:0,y:0},lastTs:0,born:now,nextIdle:now+7000+Math.random()*4500,sequenceUntil:0,actionToken:0,breathPhase:Math.random()*Math.PI*2};
-  rig.dataset.expression='content';wireBetterMascotRig(rig);return rig;
+  rig.dataset.expression='content';
+  if (variant !== 'home') wireBetterMascotRig(rig);
+  return rig;
 }
 function mascotExpression(rig,name='content',duration=0){if(!rig)return;rig.dataset.expression=name;clearTimeout(rig._expressionTimer);if(duration)rig._expressionTimer=setTimeout(()=>{if(rig.isConnected)rig.dataset.expression='content';},duration);}
 function mascotSetTarget(rig,patch={},mood){if(!rig?._mascot)return;Object.assign(rig._mascot.target,patch);if(mood)rig._mascot.mood=mood;}
@@ -691,17 +693,28 @@ function observeWhyBetter(section) {
       if (entry.intersectionRatio < 0.32) continue;
       const target = entry.target;
       observer.unobserve(target);
-      const wave = target.querySelector('.home-why-dog-wave');
-      if (!wave) target.classList.add('why-in-view');
-      else wave.decode().then(() => {
-        if (!target.isConnected) return;
-        const bounds = target.getBoundingClientRect();
-        if (bounds.bottom > 0 && bounds.top < window.innerHeight) target.classList.add('why-in-view');
-        else observer.observe(target);
-      }).catch(() => {});
+      target.classList.add('why-in-view');
+      const dog = target.querySelector('.mascot-home');
+      if (dog) waveWhyBetterDog(dog);
     }
   }, { threshold: 0.32 });
   section.querySelectorAll('.home-why-reason, .home-why-dog').forEach(element => whyMotionObserver.observe(element));
+}
+
+function waveWhyBetterDog(dog) {
+  mascotPerform(dog, 'wave');
+  let previous = performance.now();
+  const animate = now => {
+    if (!dog.isConnected) return;
+    mascotSpringStep(dog, Math.min(.032, (now - previous) / 1000));
+    previous = now;
+    if (now < dog._mascot.sequenceUntil) requestAnimationFrame(animate);
+    else {
+      Object.assign(dog._mascot.current, mascotNeutral());
+      mascotApply(dog);
+    }
+  };
+  requestAnimationFrame(animate);
 }
 
 async function renderApp() {
@@ -807,10 +820,6 @@ function renderWhyBetter() {
     ['network', 'Follow the people behind the deals', 'A property shows you what’s for sale. The feed and member profiles show you who’s active in your market. Follow the people whose deals fit your criteria, then build the relationship over time.', 'Try the network preview', 'Network & Messages'],
     ['home', 'Keep the property with the conversation', 'When a listing sparks a conversation, Better can keep that property attached to the chat. Open the deal from the conversation when it’s time to revisit the details or talk through an offer.', 'Browse recent listings', null]
   ];
-  const pose = (name, className, alt = '') => el('img', {
-    class: className, src: '/mascot-poses/' + name + '.webp', width: '608', height: '760',
-    loading: 'lazy', decoding: 'async', alt
-  });
   return el('section', { id: 'why-better', class: 'home-why', tabindex: '-1', 'aria-labelledby': 'why-better-title' },
     el('div', { class: 'homewide home-why-layout' }, [
       el('div', { class: 'home-why-intro' }, [
@@ -819,10 +828,8 @@ function renderWhyBetter() {
           el('p', {}, 'See who’s buying, follow who’s finding deals, and keep the property in the conversation.')
         ]),
         el('div', { class: 'home-why-course' }, [
-          el('div', { class: 'home-why-dog' }, [
-            pose('idle', 'home-why-dog-idle', 'Better Dog, a golden retriever in sunglasses'),
-            pose('excited', 'home-why-dog-wave')
-          ]),
+          el('div', { class: 'home-why-dog' },
+            createBetterMascotRig({ variant: 'home', label: 'Better Dog, a golden retriever in sunglasses' })),
           el('div', { class: 'home-why-course-copy' }, [
             el('h3', {}, 'Better teaches you how'),
             el('p', {}, 'The free Learn Wholesaling course takes you from finding a deal to working with buyers, with practice in Better’s tools.'),

@@ -1857,8 +1857,8 @@ html:has(.home-preview-dialog[open]) { overflow: hidden; }
   border: 1px solid var(--line-strong); border-radius: 16px; background: var(--surface-2);
 }
 .home-why-dog { position: relative; aspect-ratio: 4 / 5; }
-.home-why-dog > img { display: block; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
-.home-why-dog-wave { opacity: 0; }
+.home-why-dog .mascot-home { width: 100%; height: 100%; aspect-ratio: 4 / 5; }
+.home-why-dog .mascot-svg { width: 100%; height: 100%; }
 .home-why-course h3 { margin: 0 0 5px; letter-spacing: -.02em; font-size: clamp(17px, 2.1vw, 23px); line-height: 1.17; }
 .home-why-course p { margin: 0; color: var(--ink-soft); font-size: 14px; line-height: 1.45; }
 .home-why-course-link {
@@ -1917,18 +1917,7 @@ html:has(.home-preview-dialog[open]) { overflow: hidden; }
 @media (prefers-reduced-motion: no-preference) {
   .why-motion .home-why-reason::before { transform: scaleX(.18); opacity: .45; transition: transform 440ms ease-out, opacity 440ms ease-out; }
   .why-motion .home-why-reason.why-in-view::before { transform: scaleX(1); opacity: 1; }
-  .why-motion .home-why-dog.why-in-view .home-why-dog-idle { animation: home-dog-rest 1.9s ease-in-out both; }
-  .why-motion .home-why-dog.why-in-view .home-why-dog-wave { animation: home-dog-wave 1.9s ease-in-out both; }
-  @keyframes home-dog-rest {
-    0%, 100% { opacity: 1; }
-    16%, 80% { opacity: 0; }
-  }
-  @keyframes home-dog-wave {
-    0%, 100% { opacity: 0; transform: translateY(2px); }
-    16%, 80% { opacity: 1; }
-    31%, 59% { transform: translateY(-4px) rotate(-2deg); }
-    45%, 70% { transform: translateY(-3px) rotate(1deg); }
-  }
+
 }
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {

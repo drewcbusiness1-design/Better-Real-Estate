@@ -8,7 +8,7 @@ let liveCalls=0, modal, notices=[];
 const intro=new Element('div',{},[new Element('a',{href:'/?view=auth&mode=signup'},'Join Better')]);
 intro.cloneNode=()=>{const anchor=new Element('a',{},'Join Better');const copy=new Element('div',{},[anchor]);copy.querySelector=()=>anchor;return copy;};
 const state={view:'home',user:null};
-const sandbox={homeIntro:intro,state,socialLinksBlock:()=>new Element('div'),URLSearchParams,location:{pathname:'/'},el:(...args)=>new Element(...args),iconSvg:()=>new Element('span'),twoUp:(...xs)=>new Element('div',{},xs),money:n=>'$'+Number(n).toLocaleString(),cents:n=>'$'+n/100,initials:s=>s.slice(0,2),avatarNode:()=>new Element('span'),formatChatTime:()=> 'Test time',roleLabel:u=>u.role,hasRole:(u,r)=>u.roles?.includes(r),membershipBadge:()=>null,toast:t=>notices.push(t),withButtonBusy:async(b,fn)=>fn(),buzz:()=>{},openFormModal:(...args)=>{modal=args;},go:(v,x)=>Object.assign(sandbox.state,{view:v},x),writeRoute:()=>{},render:()=>{},requestAnimationFrame:fn=>fn(),document:{querySelector:()=>null},window:{scrollTo:()=>{}},history:{length:1},setTimeout:()=>0,openListingDetail:()=>{},openPropertyShare:()=>{},refreshUnread:()=>{},renderTop:()=>{},renderTabs:()=>{}};
+const sandbox={homeIntro:intro,state,createBetterMascotRig:({variant,label})=>new Element('span',{class:'mascot-'+variant,'aria-label':label}),socialLinksBlock:()=>new Element('div'),URLSearchParams,location:{pathname:'/'},el:(...args)=>new Element(...args),iconSvg:()=>new Element('span'),twoUp:(...xs)=>new Element('div',{},xs),money:n=>'$'+Number(n).toLocaleString(),cents:n=>'$'+n/100,initials:s=>s.slice(0,2),avatarNode:()=>new Element('span'),formatChatTime:()=> 'Test time',roleLabel:u=>u.role,hasRole:(u,r)=>u.roles?.includes(r),membershipBadge:()=>null,toast:t=>notices.push(t),withButtonBusy:async(b,fn)=>fn(),buzz:()=>{},openFormModal:(...args)=>{modal=args;},go:(v,x)=>Object.assign(sandbox.state,{view:v},x),writeRoute:()=>{},render:()=>{},requestAnimationFrame:fn=>fn(),document:{querySelector:()=>null},window:{scrollTo:()=>{}},history:{length:1},setTimeout:()=>0,openListingDetail:()=>{},openPropertyShare:()=>{},refreshUnread:()=>{},renderTop:()=>{},renderTabs:()=>{}};
 vm.createContext(sandbox);
 function extract(name){const m=source.match(new RegExp('^(?:async )?function '+name+'\\(','m'));assert(m,name);const tail=source.slice(m.index+m[0].length),next=tail.search(/^(?:async )?function /m);return source.slice(m.index,next<0?source.length:m.index+m[0].length+next);}
 vm.runInContext(source.slice(source.indexOf('const ROUTED_VIEWS'),source.indexOf('function writeRoute')),sandbox);
@@ -46,8 +46,7 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
   assert.equal(all(nav,e=>e.tag==='a'&&e.text==='Pricing')[0].attrs.href,'/?view=pricing');
   assert.equal(all(nav,e=>e.tag==='a'&&e.text==='Download')[0].attrs.href,'https://apps.apple.com/us/app/better-real-estate/id6828996701');
   assert.equal(all(home,e=>e.tag==='a'&&e.text==='Learn wholesaling free')[0].attrs.href,'/?view=learn');
-  assert.deepEqual(all(home,e=>e.tag==='img'&&e.attrs.src.includes('/mascot-poses/')).map(e=>e.attrs.src),
-    ['/mascot-poses/idle.webp', '/mascot-poses/excited.webp']);
+  assert.equal(all(home,e=>e.className==='mascot-home').length,1);
   sandbox.applyRouteParams(new URLSearchParams('view=auth&mode=signup&next=learn'));
   assert.equal(sandbox.state.postAuthTarget.view,'learn');
   assert(sandbox.routeUrl().includes('next=learn'));
