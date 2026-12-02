@@ -13,7 +13,7 @@ vm.createContext(sandbox);
 function extract(name){const m=source.match(new RegExp('^(?:async )?function '+name+'\\(','m'));assert(m,name);const tail=source.slice(m.index+m[0].length),next=tail.search(/^(?:async )?function /m);return source.slice(m.index,next<0?source.length:m.index+m[0].length+next);}
 vm.runInContext(source.slice(source.indexOf('const ROUTED_VIEWS'),source.indexOf('function writeRoute')),sandbox);
 vm.runInContext(source.slice(source.indexOf('/* Shared screen context:'),source.indexOf('function renderHome()')),sandbox);
-for(const name of ['renderHome','renderWhyBetter','renderHomeListing','renderDealPreview','renderPublicPropertyCard','capability','renderPublicNavigation','canEditProperty','renderFeed','propertyCard','renderDetail','dealCalculator','renderProfile','renderChat','renderPipeline','renderDealRoom'])vm.runInContext(extract(name),sandbox);
+for(const name of ['renderHome','renderWhyBetter','renderHomeListing','renderDealPreview','renderPublicPropertyCard','capability','renderPublicNavigation','renderEarn','canEditProperty','renderFeed','propertyCard','renderDetail','dealCalculator','renderProfile','renderChat','renderPipeline','renderDealRoom'])vm.runInContext(extract(name),sandbox);
 const all=(e,p)=>!(e instanceof Element)?[]:[...(p(e)?[e]:[]),...e.children.flatMap(x=>all(x,p))];
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 (async()=>{
@@ -38,11 +38,25 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
     assert(home.text.includes(section), section);
   }
   const nav=sandbox.renderPublicNavigation();
-  for(const section of ['Why Better','Listings','Tools','Download','Marketplace','AI Deal Analysis','Pricing']) assert(nav.text.includes(section),section);
+  for(const section of ['Earn','Listings','Tools','Download','Marketplace','AI Deal Analysis','Pricing']) assert(nav.text.includes(section),section);
   assert.equal(all(nav,e=>e.tag==='summary')[0].text,'Tools');
   assert.deepEqual(Array.from(nav.children, item => item.tag === 'details' ? item.children[0].text.trim().split(' ')[0] : item.attrs['aria-label'] || item.text),
-    ['Why Better', 'Listings', 'Pricing', 'Tools', 'Download']);
-  assert.equal(all(nav,e=>e.tag==='a'&&e.text==='Why Better')[0].attrs.href,'/#why-better');
+    ['Earn', 'Listings', 'Pricing', 'Tools', 'Download']);
+  assert.equal(all(nav,e=>e.tag==='a'&&e.text==='Earn')[0].attrs.href,'/?view=earn');
+  sandbox.applyRouteParams(new URLSearchParams('view=earn'));
+  assert.equal(sandbox.state.view,'earn');
+  assert.equal(sandbox.routeUrl(),'/?view=earn');
+  assert.equal(all(sandbox.renderPublicNavigation(),e=>e.tag==='a'&&e.text==='Earn')[0].attrs['aria-current'],'page');
+  const earn=sandbox.renderEarn();
+  assert.deepEqual(all(earn,e=>e.tag==='h2').map(e=>e.text),['Affiliate program','Referral program','Future jobs']);
+  assert.equal(all(earn,e=>e.className==='earn-program-art').length,3);
+  assert.equal(all(earn,e=>e.tag==='a'&&e.text==='Explore the affiliate program')[0].attrs.href,'/?view=affiliate');
+  assert.equal(all(earn,e=>e.tag==='a'&&e.text==='Join Better to refer friends')[0].attrs.href,'/?view=auth&mode=signup');
+  assert.equal(all(earn.children[1].children[2],e=>['a','button'].includes(e.tag)).length,0);
+  assert(earn.text.includes('first qualifying purchase') && earn.text.includes('Credits cannot be withdrawn as cash'));
+  sandbox.state.user={referralCode:'TEST'};
+  assert.equal(all(sandbox.renderEarn(),e=>e.tag==='button'&&e.text==='Share your referral link').length,1);
+  sandbox.state.user=null;
   assert.equal(all(home,e=>e.attrs.id==='why-better').length,1);
   assert.equal(all(nav,e=>e.tag==='a'&&e.text==='Pricing')[0].attrs.href,'/?view=pricing');
   assert.equal(all(nav,e=>e.tag==='a'&&e.text==='Download')[0].attrs.href,'https://apps.apple.com/us/app/better-real-estate/id6828996701');
