@@ -1745,7 +1745,6 @@ button.homecap-row:hover{background:var(--surface-2)}button.homecap-row:focus-vi
 .public-property-summary { padding: 16px; }
 .public-property-summary h3 { font-size: 20px; }
 .public-property-price { font-size: 17px; font-weight: 700; }
-.property-preview-link { display: inline-block; margin-top: 5px; color: var(--accent-text); font-weight: 700; text-underline-offset: 3px; }
 @media (max-width: 680px) { .home-listing-grid { grid-template-columns: 1fr; } }
 
 .home-community { padding: clamp(25px, 4vw, 48px) 0; text-align: center; border-bottom: 1px solid var(--line); }
@@ -1779,3 +1778,98 @@ html:has(.home-preview-dialog[open]) { overflow: hidden; }
 .home-preview-dialog .btn-primary { background: #171717; color: #fff; border-color: #171717; }
 .home-preview-dialog .btn-primary:hover { background: #333; color: #fff; }
 :root[data-theme="dark"] .home-preview-dialog .btn-primary { background: #e0bc65; color: #171717; border-color: #e0bc65; }
+
+/* Public homepage and pricing */
+#topbar.public-topbar .bar { max-width: 1160px; }
+#topbar.public-topbar .navlinks { width: auto; flex-wrap: wrap; }
+.public-navigation { display: flex; align-items: center; gap: 4px; }
+.public-dropdown { position: relative; }
+.public-dropdown > summary, .public-pricing-link {
+  display: flex; min-height: 42px; align-items: center; gap: 7px; padding: 0 12px;
+  border-radius: 8px; color: var(--ink); font-size: 14px; font-weight: 650;
+  text-decoration: none; white-space: nowrap; cursor: pointer;
+}
+.public-dropdown > summary { list-style: none; }
+.public-dropdown > summary::-webkit-details-marker { display: none; }
+.public-dropdown > summary span { color: var(--accent-text); }
+.public-dropdown[open] > summary, .public-dropdown > summary:hover,
+.public-pricing-link:hover, .public-pricing-link[aria-current="page"] { background: var(--surface-2); }
+.public-dropdown-items {
+  position: absolute; inset: calc(100% + 5px) 0 auto auto; z-index: 2;
+  width: max-content; min-width: 184px; padding: 5px; border: 1px solid var(--line-strong);
+  border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-lg);
+}
+#topbar .public-dropdown-items > :is(a, button) {
+  display: flex; align-items: center; min-height: 42px; width: 100%; padding: 8px 12px;
+  border-radius: 7px; text-align: left; text-decoration: none; color: var(--ink); font-size: 14px;
+}
+#topbar .public-dropdown-items > :is(a, button):hover { background: var(--surface-2); }
+.public-navigation :is(a, button, summary):focus-visible,
+.property-preview-link:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.homehero-grid { grid-template-columns: minmax(0, 1fr) minmax(0, .92fr); gap: clamp(32px, 6vw, 88px); }
+.homehero h1 { max-width: 15ch; font-size: clamp(38px, 4.9vw, 64px); letter-spacing: -.05em; text-wrap: balance; }
+.homehero h1 em { display: block; color: var(--accent-text); }
+.homehero .home-listing-section { min-width: 0; padding: 0; border: 0; }
+.home-listing-content > h2 { font-size: 17px; letter-spacing: -.01em; margin: 0 0 12px; }
+.home-listing-content .public-property-card { border-color: var(--line-strong); border-radius: 16px; }
+.home-listing-content .public-property-summary { padding: 18px; }
+.property-preview-link {
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  min-height: 44px; max-width: 100%; margin-top: 6px; text-decoration: none;
+}
+.home-tool-section { padding: clamp(40px, 6vw, 76px) 0; border-bottom: 1px solid var(--line); }
+.home-section-heading { margin-bottom: 20px; }
+.home-section-heading h2 { margin: 0 0 7px; font-size: clamp(27px, 3.5vw, 38px); letter-spacing: -.04em; }
+.home-section-heading p { margin: 0; font-size: 15px; color: var(--ink-soft); }
+.home-tool-section .homecap-panel {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; max-width: none;
+  background: var(--line); border-radius: 14px; box-shadow: none;
+}
+.home-tool-section button.homecap-row {
+  min-height: 86px; gap: 12px; padding: 14px 16px; grid-template-columns: 36px minmax(0, 1fr) 15px;
+  background: var(--surface); border: 0;
+}
+.home-tool-section button.homecap-row:hover { background: var(--surface-2); }
+.home-tool-section button.homecap-row:focus-visible { outline-offset: -3px; }
+.homecap-icon {
+  display: grid; place-items: center; width: 36px; height: 36px; border-radius: 9px;
+  background: var(--accent-soft); color: var(--accent-text);
+}
+.homecap-copy { display: grid; gap: 4px; }
+.homecap-copy b { font-size: 15px; }
+.homecap-copy small { font-size: 13px; }
+.homefinal-actions a, .public-pricing-actions a, .home-product-action {
+  display: inline-flex; align-items: center; justify-content: center; text-decoration: none;
+}
+.public-pricing { width: min(1120px, calc(100% - 32px)); max-width: none; padding: clamp(28px, 6vw, 68px) 0; }
+.public-pricing h1 { margin: 0 0 10px; font-size: clamp(36px, 5vw, 60px); letter-spacing: -.05em; }
+.public-pricing > .sub { max-width: 64ch; margin-bottom: 24px; }
+.public-pricing .tierribbon { display: none; }
+.public-pricing-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-top: 22px; }
+@media (max-width: 900px) {
+  .homehero-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 700px) {
+  #topbar.public-topbar .navlinks { width: 100%; justify-content: space-between; }
+  .public-dropdown-items { inset-inline: 0 auto; }
+  .public-dropdown > summary, .public-pricing-link { padding-inline: 8px; }
+  .homehero-grid { grid-template-columns: 1fr; }
+  .home-tool-section .homecap-panel { grid-template-columns: 1fr; }
+}
+@media (max-width: 370px) {
+  .public-navigation { gap: 0; }
+  .public-dropdown > summary, .public-pricing-link { padding-inline: 6px; font-size: 13px; }
+}
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .home-scroll-section > .homewide {
+      animation: home-scroll-enter linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 46%;
+    }
+    @keyframes home-scroll-enter {
+      from { opacity: .78; transform: translateY(14px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  }
+}

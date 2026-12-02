@@ -180,7 +180,7 @@ const cents = c => '$' + (c / 100).toFixed(2).replace(/\.00$/, '');
 const initials = n => (n || '?').split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase();
 const applyTheme = t => document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light');
 
-const ROUTED_VIEWS = new Set(['manageproperties','feedback','services','servicesdirectory','preview','support','home','auth','feed','detail','shop','cart','shopitem','sellitem','shopmanage','shopedit','orders','settings','me','profile','saved','messages','chat','network','workspace','upgrade','compose','buybox','promote','analytics','wallet','offers','boostpicker','companyworkspace','company','companyjoin','buyerportal','leaderboard','insights','admin','emailcenter','memberships','suppliers','fulfilment','reports','dealbuilder','buyercrm','commandcenter','search','savedsearches','pipeline','dealcalendar','markethubs','titledirectory','dealroom','transactionhub','affiliate','intake','learn','about','terms','privacy','contact','faq','forgot']);
+const ROUTED_VIEWS = new Set(['manageproperties','feedback','services','servicesdirectory','preview','support','home','pricing','auth','feed','detail','shop','cart','shopitem','sellitem','shopmanage','shopedit','orders','settings','me','profile','saved','messages','chat','network','workspace','upgrade','compose','buybox','promote','analytics','wallet','offers','boostpicker','companyworkspace','company','companyjoin','buyerportal','leaderboard','insights','admin','emailcenter','memberships','suppliers','fulfilment','reports','dealbuilder','buyercrm','commandcenter','search','savedsearches','pipeline','dealcalendar','markethubs','titledirectory','dealroom','transactionhub','affiliate','intake','learn','about','terms','privacy','contact','faq','forgot']);
 const dealIntent = value => ['buyer', 'seller'].includes(value) ? value : null;
 const previewListingId = value => /^[a-z0-9_-]{1,80}$/i.test(value || '') ? value : null;
 
@@ -316,7 +316,7 @@ async function boot() {
   else if (state.user) state.view = requestedView && ROUTED_VIEWS.has(requestedView) && !['home','auth'].includes(requestedView) ? requestedView : defaultMemberDashboard();
   else if (state.companyInviteToken) { state.view = 'auth'; state.authMode = 'signup'; }
   else {
-    const publicWithoutAccount = new Set(['home','auth','preview','about','terms','privacy','contact','faq','forgot','buyerportal','affiliate']);
+    const publicWithoutAccount = new Set(['home','auth','preview','pricing','about','terms','privacy','contact','faq','forgot','buyerportal','affiliate']);
     if (requestedView && ROUTED_VIEWS.has(requestedView) && !publicWithoutAccount.has(requestedView)) {
       state.postAuthTarget = {
         view: requestedView,
@@ -408,6 +408,11 @@ window.addEventListener('popstate', () => {
   else state.view = requested && ROUTED_VIEWS.has(requested) ? requested : 'home';
   window.scrollTo(0, 0);
   render();
+});
+
+document.addEventListener('click', event => {
+  if (event.target.closest?.('.public-navigation')) return;
+  document.querySelectorAll('.public-dropdown[open]').forEach(dropdown => { dropdown.open = false; });
 });
 
 
@@ -607,6 +612,8 @@ function renderTop() {
   const previousGuide=nav.querySelector('.better-guide-trigger'),motionOff=state.user?.settings?.guideAnimations===false||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const reuseGuide=previousGuide?._betterUserId===state.user?.id&&previousGuide?.querySelector('.better-mascot-rig')?.classList.contains('motion-off')===!!motionOff;
   nav.innerHTML = '';
+  document.getElementById('topbar').classList.toggle('public-topbar', !state.user);
+  if (!state.user) nav.appendChild(renderPublicNavigation());
   nav.appendChild(el('button', {
     class: 'iconbtn', title: 'Toggle dark mode',
     onclick: async () => {
@@ -673,7 +680,7 @@ async function renderApp() {
     me: renderMe, profile: renderProfile, settings: renderSettings, buybox: renderBuyBox,
     promote: renderPromote, leaderboard: renderLeaderboard, admin: renderAdmin, emailcenter: renderEmailCenter, memberships: renderMemberships,
     wallet: renderWallet, shop: renderShop, cart: renderCart, shopitem: renderShopItem, sellitem: renderSellItem, shopmanage: renderShopManage, shopedit: renderShopEdit, offers: renderOffers,
-    upgrade: renderUpgrade, analytics: renderAnalytics, orders: renderOrders, suppliers: renderSuppliers, fulfilment: renderFulfilment, reports: renderReports,
+    pricing: () => renderUpgrade(true), upgrade: renderUpgrade, analytics: renderAnalytics, orders: renderOrders, suppliers: renderSuppliers, fulfilment: renderFulfilment, reports: renderReports,
     boostpicker: renderBoostPicker, workspace: renderWorkspace, companyworkspace: renderCompanyWorkspace, company: renderCompany, companyjoin: renderCompanyJoin, buyerportal: renderBuyerPortal, insights: renderDemandInsights, dealbuilder: renderDealBuilder, buyercrm: renderBuyerCRM, commandcenter: renderCommandCenter, search: renderUniversalSearch, savedsearches: renderSavedSearches, pipeline: renderPipeline, dealcalendar: renderDealCalendar, markethubs: renderMarketHubs, titledirectory: renderTitleDirectoryPage, dealroom: renderDealRoom, transactionhub: renderTransactionHub, affiliate: renderAffiliateCenter, support: renderSupportChat, intake: renderDealIntake, learn: renderLearnWholesaling,
     about: pageAbout, terms: pageTerms, privacy: pagePrivacy, contact: pageContact, faq: pageFaq,
     forgot: renderForgot, reset: renderReset, verify: renderVerify
@@ -722,69 +729,40 @@ function renderHome() {
   });
   const wrap = el('div', { class: 'homepublic' });
 
-  const primary = (label) => el('button', { class: 'btn-primary', onclick: () => { state.authMode = 'signup'; go('auth'); } }, label);
-  const login = (label = 'Sign in') => el('button', { class: 'btn-ghost', onclick: () => { state.authMode = 'login'; go('auth'); } }, label);
-
   wrap.appendChild(el('section', { class: 'homehero' }, el('div', { class: 'homewide homehero-grid' }, [
-    intro,
-    el('div', { class: 'homecap-panel' }, [
-      el('div', { class: 'homecap-head' }, [el('span', {}, 'THE PLATFORM'), el('b', {}, 'One professional real estate workspace')]),
-      capability('Better Dispo', 'Match buyers and build distribution assets', '01'),
-      capability('Buyers Looking', 'See public acquisition criteria', '02'),
-      capability('Network & Messages', 'Build relationships and talk directly', '03'),
-      capability('Wholesale Teams', 'Work together with individual logins', '04'),
-      el('div', { class: 'homecap-foot' }, ['Built around the deal — ', el('strong', {}, 'not around noise.')])
-    ])
+    intro, renderHomeListing()
   ])));
+
+  wrap.appendChild(el('section', { class: 'home-tool-section home-scroll-section', 'aria-labelledby': 'home-tools-title' },
+    el('div', { class: 'homewide' }, [
+      el('header', { class: 'home-section-heading' }, [
+        el('h2', { id: 'home-tools-title' }, 'Try the tools'),
+        el('p', {}, 'Explore four workflows with sample data. No account needed.')
+      ]),
+      el('div', { class: 'homecap-panel' }, [
+        capability('Better Dispo', 'Match a sample deal to buyers and draft a listing pitch', 'mail'),
+        capability('Buyers Looking', 'Filter buying criteria by market and property type', 'search'),
+        capability('Network & Messages', 'Explore profiles and try a sample conversation', 'network'),
+        capability('Wholesale Teams', 'Assign deals in a shared pipeline', 'grid')
+      ])
+    ])));
 
   const community = window.BetterHome?.community(el, api);
   if (community) wrap.appendChild(community);
 
-  wrap.appendChild(el('section', { class: 'homeproof' }, el('div', { class: 'homewide homeproof-grid' }, [
-    proofItem('01', 'Find opportunities', 'A real-estate-first feed built around properties and people — not unrelated social noise.'),
-    proofItem('02', 'Find the right people', 'Public buy boxes, member discovery, follows, friends and direct messaging keep your network useful.'),
-    proofItem('03', 'Move the deal', 'Better Dispo turns one deal into buyer matching and polished distribution assets without rebuilding it everywhere.')
-  ])));
-
-  wrap.appendChild(renderHomeListing());
-
-  wrap.appendChild(el('section', { class: 'homesection' }, el('div', { class: 'homewide' }, [
-    el('div', { class: 'homesection-head' }, [
-      el('div', { class: 'homeeyebrow' }, 'ONE WORKSPACE'),
-      el('h2', {}, 'Less bouncing between tools. More focus on the deal.'),
-      el('p', {}, 'Better Real Estate brings the core parts of sourcing, networking and disposition into a workspace designed around how real estate professionals actually work.')
-    ]),
-    el('div', { class: 'homefeature-grid' }, [
-      homeFeature('Better Dispo', 'Paste or build a deal once. Match active buyers and create ready-to-share Facebook, Instagram, SMS, email and flyer assets.', 'Distribute'),
-      homeFeature('Buyers Looking', 'See what investors are actively acquiring by market, property type, strategy and price range before you start outreach.', 'Match'),
-      homeFeature('Real estate feed', 'Browse property-first posts, save opportunities and follow the people consistently bringing deals to your market.', 'Discover'),
-      homeFeature('Network & messaging', 'Search members, build professional connections and take conversations directly into private messages.', 'Connect'),
-      homeFeature('Wholesale Teams', 'Give your company a shared identity and workspace while each team member keeps a separate, accountable login.', 'Collaborate'),
-      homeFeature('Marketplace', 'Source rehab-related products and materials without turning the professional deal experience into a general marketplace.', 'Source')
-    ])
-  ])));
-
-  wrap.appendChild(el('section', { class: 'hometeam' }, el('div', { class: 'homewide hometeam-grid' }, [
+  wrap.appendChild(el('section', { class: 'homefinal home-scroll-section' }, el('div', { class: 'homewide homefinal-inner' }, [
     el('div', {}, [
-      el('div', { class: 'homeeyebrow' }, 'FOR INDIVIDUALS AND TEAMS'),
-      el('h2', {}, 'Professional enough to become the workspace you open every day.'),
-      el('p', {}, 'Use Better Real Estate on your own or bring a wholesale company into a structured team workspace with individual accounts, company presence and shared deal operations.')
+      el('h2', {}, 'Make better your standard.'),
+      el('p', {}, 'Browse properties, post a deal, or connect with other investors.')
     ]),
-    el('div', { class: 'hometeam-points' }, [
-      teamPoint('Separate team logins', 'No shared-password workflow.'),
-      teamPoint('Company presence', 'Keep the business identity connected to the people behind it.'),
-      teamPoint('Built to grow', 'Start with the network and add the professional tools you need.')
+    el('div', { class: 'homefinal-actions' }, [
+      el('a', { class: 'btn-primary', href: '/?view=auth&mode=signup' }, 'Join Better'),
+      el('a', { class: 'btn-ghost', href: '/?view=pricing' }, 'Compare plans')
     ])
   ])));
-
-  wrap.appendChild(el('section', { class: 'homefinal' }, el('div', { class: 'homewide homefinal-inner' }, [
-    el('div', {}, [el('div', { class: 'homeeyebrow' }, 'BETTER REAL ESTATE'), el('h2', {}, 'Make better your standard.'), el('p', {}, 'Build your network. Find the deal. Reach the buyer. Keep the work in one place.')]),
-    el('div', { class: 'homefinal-actions' }, [primary('Create your account'), login('Already a member?')])
-  ])));
-  wrap.appendChild(el('div', { class: 'homewide homesocial' }, [el('span', {}, 'Follow Better'), socialLinksBlock(true)]));
-
   return wrap;
 }
+
 function renderHomeListing() {
   const content = el('div', { class: 'home-listing-content', 'aria-busy': 'true' });
   const notice = el('p', { class: 'hint', role: 'status' }, 'Loading the latest listing…');
@@ -796,14 +774,7 @@ function renderHomeListing() {
     notice.textContent = 'The latest listing is temporarily unavailable.';
   }).finally(() => content.setAttribute('aria-busy', 'false'));
 
-  return el('section', { class: 'home-listing-section' }, el('div', { class: 'homewide home-listing-grid' }, [
-    content,
-    el('div', { class: 'home-listing-explainer' }, [
-      el('h2', {}, 'Connect around a deal'),
-      el('p', {}, 'If you’re posting a property, use Buyers Looking to see which markets, budgets and property types investors have shared. Open a member’s profile to start a private conversation.'),
-      el('p', {}, 'If you’re buying, open a listing for the full details and seller contact information. Use Better’s AI Deal Analysis to evaluate the property.')
-    ])
-  ]));
+  return el('section', { class: 'home-listing-section', id: 'latest-listing', 'aria-label': 'Latest listing' }, content);
 }
 
 function renderPublicPropertyCard(property) {
@@ -812,7 +783,9 @@ function renderPublicPropertyCard(property) {
     : days === 0 ? 'Seller confirmed today' : 'Seller confirmed ' + days + (days === 1 ? ' day ago' : ' days ago');
   const href = state.user ? '/?view=detail&id=' + encodeURIComponent(property.id)
     : '/?view=auth&mode=signup&intent=buyer&property=' + encodeURIComponent(property.id);
-  const link = el('a', { href, class: 'property-preview-link' }, 'View property details');
+  const link = el('a', { href, class: 'btn-primary property-preview-link' }, [
+    'View property details', el('span', { 'aria-hidden': 'true' }, '→')
+  ]);
   link.addEventListener('click', event => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
@@ -895,10 +868,56 @@ function renderDealPreview() {
   });
   return wrap;
 }
-function capability(h, p, n) { return el('button', { type:'button', class:'homecap-row', 'aria-haspopup':'dialog', onclick:()=>openHomeFeature(h), 'aria-label':'How '+h+' works' }, [el('span', { class: 'homecap-num' }, n), el('div', {}, [el('b', {}, h), el('small', {}, p)]), el('span', { class: 'homecap-arrow' }, '→')]); }
-function proofItem(n, h, p) { return el('div', { class: 'homeproof-item' }, [el('span', {}, n), el('div', {}, [el('h3', {}, h), el('p', {}, p)])]); }
-function homeFeature(h, p, tag) { return el('article', { class: 'homefeature' }, [el('div', { class: 'homefeature-tag' }, tag), el('h3', {}, h), el('p', {}, p)]); }
-function teamPoint(h, p) { return el('div', { class: 'hometeam-point' }, [el('span', {}, '✓'), el('div', {}, [el('b', {}, h), el('small', {}, p)])]); }
+function capability(title, description, icon) {
+  return el('button', { type: 'button', class: 'homecap-row', 'aria-haspopup': 'dialog',
+    onclick: () => openHomeFeature(title), 'aria-label': 'How ' + title + ' works' }, [
+    el('span', { class: 'homecap-icon', 'aria-hidden': 'true' }, iconSvg(icon, 20)),
+    el('span', { class: 'homecap-copy' }, [el('b', {}, title), el('small', {}, description)]),
+    el('span', { class: 'homecap-arrow', 'aria-hidden': 'true' }, '→')
+  ]);
+}
+
+function renderPublicNavigation() {
+  const nav = el('nav', { class: 'public-navigation', 'aria-label': 'Explore Better Real Estate' });
+  const menu = (label, items) => {
+    const summary = el('summary', {}, [label, el('span', { 'aria-hidden': 'true' }, '⌄')]);
+    const dropdown = el('details', { class: 'public-dropdown' },
+      [summary, el('div', { class: 'public-dropdown-items' }, items)]);
+    dropdown.addEventListener('toggle', () => {
+      if (!dropdown.open) return;
+      nav.querySelectorAll('details[open]').forEach(other => { if (other !== dropdown) other.open = false; });
+    });
+    dropdown.addEventListener('focusout', event => {
+      if (event.relatedTarget && !dropdown.contains(event.relatedTarget)) dropdown.open = false;
+    });
+    dropdown.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || !dropdown.open) return;
+      event.stopPropagation();
+      dropdown.open = false;
+      summary.focus();
+    });
+    return dropdown;
+  };
+  const preview = title => el('button', { type: 'button', 'aria-haspopup': 'dialog', onclick: event => {
+    const dropdown = event.currentTarget.closest('details');
+    dropdown.open = false;
+    dropdown.querySelector('summary').focus();
+    openHomeFeature(title);
+  } }, title);
+  nav.append(
+    menu('Products', [
+      el('a', { href: '/?view=preview&intent=buyer' }, 'Property Feed'),
+      ...['Buyers Looking', 'Better Dispo', 'Network & Messages', 'Wholesale Teams', 'AI Deal Analysis', 'Marketplace'].map(preview)
+    ]),
+    menu('Platforms', [
+      el('a', { href: '/?view=preview&intent=buyer' }, 'Explore Better on the web'),
+      el('a', { href: 'https://apps.apple.com/us/app/better-real-estate/id6828996701' }, 'Better for iPhone')
+    ]),
+    el('a', { href: '/?view=pricing', class: 'public-pricing-link',
+      'aria-current': state.view === 'pricing' ? 'page' : null }, 'Pricing')
+  );
+  return nav;
+}
 
 const BETTER_SOCIAL_LINKS = [
   ['Instagram', 'https://www.instagram.com/thebetterrealestate'],
@@ -1686,15 +1705,19 @@ function dealCalculator(listing) {
 }
 
 /* ================= UPGRADE / PLANS ================= */
-function renderUpgrade() {
+function renderUpgrade(publicPricing = false) {
   const p = state.pricing;
-  const wrap = el('div', { class: 'page' });
-  wrap.appendChild(el('h2', {}, 'Plans'));
+  const wrap = el('div', { class: publicPricing ? 'page public-pricing' : 'page' });
+  wrap.appendChild(el(publicPricing ? 'h1' : 'h2', {}, publicPricing ? 'Pricing' : 'Plans'));
+  if (!p) {
+    wrap.appendChild(el('p', { role: 'status' }, 'Pricing is temporarily unavailable. Please reload to try again.'));
+    return wrap;
+  }
   wrap.appendChild(el('div', { class: 'sub' }, 'Free includes 30 full property-detail views and two AI property analyses daily. Scrolling through previews is free. Property views include full details and seller contacts. Upgrade for unlimited browsing and higher AI allowances.'));
 
   const st = el('div', { class: 'okmsg' });
-  const adminUnlimited = state.access?.adminUnlimited === true || state.user?.role === 'admin';
-  const currentTier = adminUnlimited ? 'admin' : state.access?.wholesale ? 'wholesale' : state.access?.platinum ? 'platinum' : state.access?.pro ? 'pro' : 'free';
+  const adminUnlimited = !publicPricing && (state.access?.adminUnlimited === true || state.user?.role === 'admin');
+  const currentTier = publicPricing ? null : adminUnlimited ? 'admin' : state.access?.wholesale ? 'wholesale' : state.access?.platinum ? 'platinum' : state.access?.pro ? 'pro' : 'free';
   const companySeatAccess = currentTier === 'wholesale' && state.user?.companyId && state.user?.companyRole !== 'owner' && state.user?.plan !== 'wholesale';
 
   if (adminUnlimited) {
@@ -1703,7 +1726,7 @@ function renderUpgrade() {
       el('div', { class: 'sub' }, 'All Better Real Estate platform features are permanently unlocked for this admin account. No subscription, browsing cap, AI quota, buy-box cap, or promotion charge is required.')
     ]));
   }
-  if (!adminUnlimited && state.access?.grantPlan && state.access?.grantUntil && new Date(state.access.grantUntil) > new Date()) {
+  if (!publicPricing && !adminUnlimited && state.access?.grantPlan && state.access?.grantUntil && new Date(state.access.grantUntil) > new Date()) {
     const grantName = state.access.grantPlan === 'wholesale' ? 'Wholesale Teams' : state.access.grantPlan === 'platinum' ? 'Platinum' : 'Plus';
     wrap.appendChild(el('div', { class: 'grantbanner' }, [
       el('div', {}, [el('b', {}, `Complimentary ${grantName}`), el('div', { class: 'hint' }, `Granted through ${new Date(state.access.grantUntil).toLocaleDateString()}${state.access.grantReason ? ' · ' + state.access.grantReason : ''}. It expires automatically and does not cancel any paid subscription.`)]),
@@ -1728,8 +1751,8 @@ function renderUpgrade() {
         'Investor workspace — compare saved properties, keep deal notes'
       ],
       current: currentTier === 'platinum',
-      onMonthly: adminUnlimited ? null : () => subscribeTo('platinum', 'monthly', st),
-      onAnnual: adminUnlimited ? null : () => subscribeTo('platinum', 'annual', st)
+      onMonthly: publicPricing || adminUnlimited ? null : () => subscribeTo('platinum', 'monthly', st),
+      onAnnual: publicPricing || adminUnlimited ? null : () => subscribeTo('platinum', 'annual', st)
     }),
     tierCard({
       key: 'wholesale', name: p.wholesale.label, tagline: 'For professional wholesale teams',
@@ -1745,16 +1768,16 @@ function renderUpgrade() {
         'Owner, admin and member permissions'
       ],
       current: currentTier === 'wholesale',
-      onMonthly: adminUnlimited || companySeatAccess ? null : () => subscribeTo('wholesale', 'monthly', st),
-      onAnnual: adminUnlimited || companySeatAccess ? null : () => subscribeTo('wholesale', 'annual', st)
+      onMonthly: publicPricing || adminUnlimited || companySeatAccess ? null : () => subscribeTo('wholesale', 'monthly', st),
+      onAnnual: publicPricing || adminUnlimited || companySeatAccess ? null : () => subscribeTo('wholesale', 'annual', st)
     }),
     tierCard({
       key: 'pro', name: p.pro.label, tagline: 'Unlimited browsing and everyday AI tools',
       priceLine: cents(p.pro.monthly) + '/mo or ' + cents(p.pro.annual) + '/yr',
       perks: ['Unlimited property browsing with full details and seller contacts', 'Analytics on your own listings', 'Plus badge on your profile', 'AI Deal Builder — 5 analyses per day', 'AI listing assistant — 2 drafts per day', 'Better Dispo AI enhancement — 3 imports per day'],
       current: currentTier === 'pro',
-      onMonthly: adminUnlimited ? null : () => subscribeTo('pro', 'monthly', st),
-      onAnnual: adminUnlimited ? null : () => subscribeTo('pro', 'annual', st)
+      onMonthly: publicPricing || adminUnlimited ? null : () => subscribeTo('pro', 'monthly', st),
+      onAnnual: publicPricing || adminUnlimited ? null : () => subscribeTo('pro', 'annual', st)
     }),
     tierCard({
       key: 'free', name: 'Free', tagline: '30 full property-detail views every day',
@@ -1763,6 +1786,14 @@ function renderUpgrade() {
       current: currentTier === 'free'
     })
   ]));
+
+  if (publicPricing) {
+    wrap.appendChild(el('div', { class: 'public-pricing-actions' }, [
+      el('a', { class: 'btn-primary', href: state.user ? '/?view=upgrade' : '/?view=auth&mode=signup' }, state.user ? 'Manage membership' : 'Join Better'),
+      el('span', { class: 'hint' }, 'Wholesale Teams annual enrollment is available on the website.')
+    ]));
+    return wrap;
+  }
 
   if (companySeatAccess) wrap.appendChild(el('div', { class: 'hint', style: 'margin-top:10px' }, 'Your Wholesale Teams access is provided by your company. Billing is managed by the company owner.'));
   if (currentTier === 'wholesale' && !companySeatAccess) wrap.appendChild(el('button', { class: 'btn-ghost', style: 'margin-top:12px', onclick: () => go('companyworkspace') }, state.user.companyId ? 'Open company workspace' : 'Set up company workspace'));
@@ -3120,8 +3151,8 @@ function tutorialStepsFor(tier=tutorialTier()){
  {view:'services',selector:'.service-workspace',min:0,release:82,title:'Your service workspace',copy:'Publish services and areas, receive quote requests, reply in Messages and track jobs. Switch to Main dashboard anytime. Private notes are visible only to you. Free tools do not require a paid plan.'},
  {view:'servicesdirectory',selector:'.service-workspace',min:0,release:84,title:'Find property services',copy:'Services, Find services, Messages, Network and Profile stay in the service workspace. Main dashboard returns to the full platform. Search providers and request quotes; verify qualifications directly.'},
  {view:'affiliate',selector:'.affiliate-center',min:0,release:73,title:'Individual commission agreements',copy:'Admin can propose a personal commission rate. Review and accept it in Affiliate Center to activate it for future eligible first paid memberships. A custom rate replaces automatic leaderboard increases until you accept a return to automatic rates. Past earnings keep their original rate.'},
- {view:'home',selector:'.home-listing-section',min:0,release:81,title:'See the latest property before joining',copy:'The homepage shows an active listing with its cover photo when available. Use Buyers Looking to review published buying criteria, then open a member profile to send a private message. Open AI Deal Analysis from full property details.'},
- {view:'home',selector:'.homecap-panel',min:0,release:81,title:'Try a tool from the homepage',copy:'Open a platform arrow to explore the buyers, messages, marketing drafts and team assignments using sample data. Close the window to return to the homepage.'},
+ {view:'home',selector:'.home-listing-section',min:0,release:81,title:'See the latest property before joining',copy:'The latest listing sits beside Join Better. Select View property details to sign in or create an account and continue to that property.'},
+ {view:'home',selector:'.homecap-panel',min:0,release:81,title:'Try a tool from the homepage',copy:'Use Products or Try the tools to explore buyer criteria, messages, distribution and team assignments with sample data. Visit Pricing to compare web plans before joining.'},
  {view:'home',selector:'#sitefooter',min:0,release:73,title:'Public real estate guides',copy:'Open Real estate guides in the footer for free guides to posting wholesale properties, finding buyers and reviewing deal evidence. Property Share links provide a branded preview; share only information you are authorized to publish.'},
  {view:'settings',selector:'#app .page',min:0,release:71,title:'Advertising measurement preferences',copy:'Optional Meta Pixel measures public marketing page visits. You can turn advertising measurement off in Settings. Private pages and browser privacy signals are respected; email and phone preferences are separate.'},
  {view:'pipeline',selector:'.pipeline-room-button',min:1,release:79,title:'Open the linked deal room',copy:'Use Deal room on a linked pipeline card to open that property’s existing room. Access still follows the property’s permissions.'},
@@ -6446,7 +6477,7 @@ function openQuickCreate(){
  const list=el('div',{class:'workspace-create-list'});routes.forEach(([title,copy,view])=>list.append(el('button',{class:'btn-ghost',onclick:()=>{close();if(view==='pipeline'){openFormModal('Add pipeline lead',[{key:'title',label:'Deal or lead name',placeholder:'Property address or seller lead'},{key:'nextAction',label:'Next action',placeholder:'Follow up with seller'}],'Add lead',async v=>{if(!v.title.trim())throw new Error('Add a deal or lead name.');await api('POST','/api/pipeline',{...v,stage:'lead'});go('pipeline');});}else if(view==='dealcalendar'){openFormModal('Add deal reminder',[{key:'title',label:'Reminder title',placeholder:'Follow up with buyer'},{key:'at',label:'Date & time',type:'datetime-local'}],'Add reminder',async v=>{if(!v.title.trim()||!v.at)throw new Error('Add a title and date.');await api('POST','/api/deal-calendar',v);go('dealcalendar');});}else go(view);}},[el('b',{},title),el('span',{},copy)])));card.append(list);
 }
 function openHomeFeature(title) {
-  window.BetterHome.open(title, { el, avatarNode, buyerDemandCard, personCard, money });
+  window.BetterHome.open(title, { el, avatarNode, buyerDemandCard, personCard, money, signedIn: Boolean(state.user) });
 }
 async function renderSupportChat(){
  const wrap=el('section',{class:'page support-page'}),admin=!!state.access?.adminUnlimited;

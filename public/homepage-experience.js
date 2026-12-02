@@ -21,20 +21,30 @@
     { id: 'acquisitions', name: 'Alex Kim', role: 'Acquisitions' },
     { id: 'dispositions', name: 'Jamie Flores', role: 'Dispositions' }
   ];
+  const productInfo = {
+    Marketplace: ['Browse rehab materials and supplies in the shop.', 'shop', 'Open Marketplace'],
+    'AI Deal Analysis': ['Review property evidence, comparable sales and repair estimates when data is available.', 'dealbuilder', 'Open Deal Analysis']
+  };
 
-  function open(title, { el, avatarNode, buyerDemandCard, personCard, money }) {
+  function open(title, { el, avatarNode, buyerDemandCard, personCard, money, signedIn }) {
     const active = document.activeElement;
+    const info = productInfo[title];
     const heading = el('h2', { id: 'home-preview-heading' }, title);
     const body = el('div', { class: 'home-preview-body', tabindex: '0', 'aria-label': 'Preview workspace' });
     const dialog = el('dialog', { class: 'home-preview-dialog', 'aria-labelledby': 'home-preview-heading' });
     const close = button('Close', () => dialog.close());
     dialog.append(el('header', { class: 'home-preview-header' }, [
-      el('div', {}, [heading, el('p', { class: 'hint' }, 'Interactive preview · Example data')]), close
+      el('div', {}, [heading, info ? null : el('p', { class: 'hint' }, 'Interactive preview · Example data')]), close
     ]), body);
     dialog.addEventListener('click', event => {
       if (event.target !== dialog) return;
       const box = dialog.getBoundingClientRect();
       if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) dialog.close();
+    });
+    dialog.addEventListener('keydown', event => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      dialog.close();
     });
     dialog.addEventListener('close', () => { dialog.remove(); active?.focus(); }, { once: true });
 
@@ -159,6 +169,12 @@
     }
 
     function main() {
+      if (info) {
+        const [description, view, label] = info;
+        show(el('p', {}, description), el('a', { class: 'btn-primary home-product-action', href: '/?view=' + view },
+          signedIn ? label : 'Join Better to continue'));
+        return;
+      }
       if (title === 'Better Dispo') return dispo();
       if (title === 'Wholesale Teams') return teams();
       directory(title === 'Network & Messages');
