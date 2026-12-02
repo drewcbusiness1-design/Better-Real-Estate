@@ -1801,7 +1801,6 @@ html:has(.home-preview-dialog[open]) { overflow: hidden; }
 }
 .public-dropdown > summary { list-style: none; }
 .public-dropdown > summary::-webkit-details-marker { display: none; }
-.public-dropdown > summary span { color: var(--accent-text); }
 .public-dropdown[open] > summary, .public-dropdown > summary:hover,
 .public-nav-link:hover, .public-nav-link[aria-current="page"] { background: var(--surface-2); }
 .public-dropdown-items {
@@ -1865,25 +1864,32 @@ html:has(.home-preview-dialog[open]) { overflow: hidden; }
   display: inline-flex; align-items: center; justify-content: center; min-height: 44px; max-width: 100%;
   margin-top: 12px; padding-inline: 12px; font-size: 13px; text-align: center; text-decoration: none;
 }
-.home-why-list { display: grid; align-content: start; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.home-why-list { display: grid; align-content: start; gap: 12px; margin: 0; padding: 0; list-style: none; }
 .home-why-reason {
-  position: relative; display: grid; grid-template-columns: 36px minmax(0, 1fr);
-  gap: 13px; align-items: start; padding: 17px 18px 12px; border: 1px solid var(--line);
-  border-radius: 12px; background: var(--surface);
+  display: grid; grid-template-columns: minmax(0, 1fr) clamp(82px, 11vw, 150px);
+  align-items: center; gap: clamp(10px, 2vw, 21px); padding: clamp(12px, 1.5vw, 20px);
+  border: 1px solid var(--line-strong); border-radius: 16px; background: var(--surface);
 }
-.home-why-reason::before {
-  content: ''; position: absolute; top: -1px; left: 18px; width: 36px; height: 2px;
-  background: var(--accent-text); transform-origin: left;
-}
-.home-why-reason h3 { margin: 0 0 5px; font-size: clamp(17px, 2vw, 21px); letter-spacing: -.025em; }
-.home-why-reason p { margin: 0; color: var(--ink-soft); font-size: 15px; line-height: 1.52; }
+.home-why-reason:hover, .home-why-reason:focus-within { border-color: var(--accent-line); }
+.home-why-reason h3 { margin: 0 0 6px; font-size: clamp(17px, 2vw, 22px); letter-spacing: -.025em; line-height: 1.18; }
+.home-why-reason p { margin: 0; color: var(--ink-soft); font-size: 14px; line-height: 1.48; }
 .home-why .home-why-action {
-  display: inline-flex; align-items: center; min-height: 38px; padding: 0; margin-top: 3px;
-  border: 0; background: transparent; color: var(--accent-text); font: inherit; font-size: 14px;
-  font-weight: 700; text-align: left; text-underline-offset: 3px; text-decoration: underline;
+  display: inline-flex; align-items: center; justify-content: space-between; gap: 8px;
+  min-height: 44px; max-width: 100%; margin-top: 12px; padding: 7px 12px;
+  font-size: 13px; line-height: 1.23; text-align: left; text-decoration: none; white-space: normal;
 }
-.home-why-action::after { content: '→' / ''; margin-inline-start: 7px; }
 .home-why-action:focus-visible, .home-why-course-link:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 3px; }
+.home-why-art {
+  display: block; align-self: center; aspect-ratio: 1; overflow: hidden;
+  border-radius: 11px; background: var(--surface-2); cursor: pointer;
+}
+.home-why-art::before {
+  content: ''; display: block; width: 100%; height: 100%;
+  background: var(--surface-2) url('/why-better-illustrations.webp') 0 0 / 200% 200% no-repeat;
+}
+.home-why-art[data-art="shop"]::before { background-position: right top; }
+.home-why-art[data-art="markets"]::before { background-position: left bottom; }
+.home-why-art[data-art="services"]::before { background-position: right bottom; }
 .homefinal-actions a, .public-pricing-actions a, .home-product-action {
   display: inline-flex; align-items: center; justify-content: center; text-decoration: none;
 }
@@ -1919,9 +1925,16 @@ html:has(.home-preview-dialog[open]) { overflow: hidden; }
   .home-why-course { grid-template-columns: 75px minmax(0, 1fr); padding: 12px; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .why-motion .home-why-reason::before { transform: scaleX(.18); opacity: .45; transition: transform 440ms ease-out, opacity 440ms ease-out; }
-  .why-motion .home-why-reason.why-in-view::before { transform: scaleX(1); opacity: 1; }
-
+  .home-why-art::before { transition: transform 380ms cubic-bezier(.2,.7,.25,1); }
+  .why-motion .home-why-reason.why-in-view .home-why-art { animation: why-art-arrive 470ms cubic-bezier(.2,.7,.25,1); }
+  .home-why-reason:focus-within .home-why-art::before { transform: scale(1.10); }
+  @media (hover: hover) {
+    .home-why-reason:hover .home-why-art::before { transform: scale(1.10); }
+  }
+  @keyframes why-art-arrive {
+    from { transform: translateY(5px) scale(.96); }
+    to { transform: translateY(0) scale(1); }
+  }
 }
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
