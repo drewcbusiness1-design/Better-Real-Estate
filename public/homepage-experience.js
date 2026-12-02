@@ -23,6 +23,7 @@
   ];
   const productInfo = {
     Marketplace: ['Shop for furniture, flooring, cabinet hardware, and fixtures to furnish or finish a property.', 'shop', 'Open Marketplace'],
+    'Market Hubs': ['Explore Better’s listing and investor activity by state, then browse properties in a market that interests you.', 'markethubs', 'Open Market Hubs'],
     'Property Services': ['Browse service providers by trade and area, view their work, and request a quote for your project.', 'servicesdirectory', 'Find property services'],
     'AI Deal Analysis': ['Review property evidence, comparable sales and repair estimates when data is available.', 'dealbuilder', 'Open Deal Analysis']
   };

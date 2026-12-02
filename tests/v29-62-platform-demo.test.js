@@ -34,7 +34,7 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
   assert.equal(home.children[0].className,'homehero');
   assert.equal(all(home.children[0],e=>e.className.includes('public-property-card')).length,1);
   assert.equal(home.children[1].className,'home-tool-section home-scroll-section');
-  for (const section of ['Try the tools','Better Dispo','Buyers Looking','Network & Messages','Wholesale Teams','Why Better','Social media built for real estate','Furnish and finish a property','Find and post investment properties','Find the people who can do the work','Better teaches you how','Make better your standard.']) {
+  for (const section of ['Try the tools','Better Dispo','Buyers Looking','Network & Messages','Wholesale Teams','Why Better','Social media built for real estate','Furnish and finish a property','See where the community is active','A community for the trades, too','Better teaches you how','Make better your standard.']) {
     assert(home.text.includes(section), section);
   }
   const nav=sandbox.renderPublicNavigation();

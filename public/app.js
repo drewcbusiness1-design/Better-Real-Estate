@@ -818,8 +818,8 @@ function renderWhyBetter() {
   const reasons = [
     ['network', 'Social media built for real estate', 'Follow investors, wholesalers, and service pros. See what people in your market are sharing and build a network around the work you actually do.', 'Explore the social network', 'Network & Messages'],
     ['shop', 'Furnish and finish a property', 'Shop for furniture, flooring, fixtures, and cabinet hardware in Better’s Marketplace. Members can also list eligible items left over from a rehab.', 'Explore the shop', 'Marketplace'],
-    ['home', 'Find and post investment properties', 'See what’s on the market from other Better members, or post a property you’re looking to sell. Start with the latest listings, right from the homepage.', 'Browse recent listings', null],
-    ['search', 'Find the people who can do the work', 'Search the Better Service Network by trade and area, look through provider portfolios, and request a quote for your property project.', 'Explore property services', 'Property Services']
+    ['home', 'See where the community is active', 'Market Hubs show where Better members invest and post properties, state by state. Get a sense of where the community is active before you pick a market to explore.', 'Explore Market Hubs', 'Market Hubs'],
+    ['search', 'A community for the trades, too', 'Contractors and other property pros can show their work on Better. Members can find them by trade and area, browse their portfolios, and ask for a quote.', 'Explore property services', 'Property Services']
   ];
   return el('section', { id: 'why-better', class: 'home-why', tabindex: '-1', 'aria-labelledby': 'why-better-title' },
     el('div', { class: 'homewide home-why-layout' }, [
@@ -843,9 +843,7 @@ function renderWhyBetter() {
           el('span', { class: 'homecap-icon' }, iconSvg(icon, 20)),
           el('div', {}, [
             el('h3', {}, title), el('p', {}, description),
-            demo
-              ? el('button', { class: 'home-why-action', type: 'button', 'aria-haspopup': 'dialog', onclick: () => openHomeFeature(demo) }, action)
-              : el('a', { class: 'home-why-action', href: '/?view=preview&intent=buyer' }, action)
+            el('button', { class: 'home-why-action', type: 'button', 'aria-haspopup': 'dialog', onclick: () => openHomeFeature(demo) }, action)
           ])
         ])
       ))
@@ -3256,7 +3254,7 @@ function tutorialStepsFor(tier=tutorialTier()){
  {view:'servicesdirectory',selector:'.service-workspace',min:0,release:84,title:'Find property services',copy:'Services, Find services, Messages, Network and Profile stay in the service workspace. Main dashboard returns to the full platform. Search providers and request quotes; verify qualifications directly.'},
  {view:'affiliate',selector:'.affiliate-center',min:0,release:73,title:'Individual commission agreements',copy:'Admin can propose a personal commission rate. Review and accept it in Affiliate Center to activate it for future eligible first paid memberships. A custom rate replaces automatic leaderboard increases until you accept a return to automatic rates. Past earnings keep their original rate.'},
  {view:'home',selector:'.home-listing-section',min:0,release:81,title:'See the latest property before joining',copy:'The latest listing sits beside Join Better. Select View property details to sign in or create an account and continue to that property.'},
- {view:'home',selector:'.homecap-panel',min:0,release:81,title:'Try a tool from the homepage',copy:'Use the Tools menu or Try the tools to explore buyer criteria, messages, distribution and team assignments with sample data. Visit Why Better to explore the social network, free course, Marketplace, listings, and property services. Visit Pricing to compare web plans.'},
+ {view:'home',selector:'.homecap-panel',min:0,release:81,title:'Try a tool from the homepage',copy:'Use the Tools menu or Try the tools to explore buyer criteria, messages, distribution and team assignments with sample data. Visit Why Better to explore the social network, free course, Marketplace, Market Hubs, and property services. Visit Pricing to compare web plans.'},
  {view:'home',selector:'#sitefooter',min:0,release:73,title:'Public real estate guides',copy:'Open Real estate guides in the footer for free guides to posting wholesale properties, finding buyers and reviewing deal evidence. Property Share links provide a branded preview; share only information you are authorized to publish.'},
  {view:'settings',selector:'#app .page',min:0,release:71,title:'Advertising measurement preferences',copy:'Optional Meta Pixel measures public marketing page visits. You can turn advertising measurement off in Settings. Private pages and browser privacy signals are respected; email and phone preferences are separate.'},
  {view:'pipeline',selector:'.pipeline-room-button',min:1,release:79,title:'Open the linked deal room',copy:'Use Deal room on a linked pipeline card to open that property’s existing room. Access still follows the property’s permissions.'},
