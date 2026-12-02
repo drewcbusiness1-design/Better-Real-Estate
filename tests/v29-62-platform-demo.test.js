@@ -8,7 +8,7 @@ let liveCalls=0, modal, notices=[];
 const intro=new Element('div',{},[new Element('a',{href:'/?view=auth&mode=signup'},'Join Better')]);
 intro.cloneNode=()=>{const anchor=new Element('a',{},'Join Better');const copy=new Element('div',{},[anchor]);copy.querySelector=()=>anchor;return copy;};
 const state={view:'home',user:null};
-const sandbox={homeIntro:intro,state,socialLinksBlock:()=>new Element('div'),URLSearchParams,location:{pathname:'/'},el:(...args)=>new Element(...args),iconSvg:()=>new Element('span'),twoUp:(...xs)=>new Element('div',{},xs),money:n=>'$'+Number(n).toLocaleString(),cents:n=>'$'+n/100,initials:s=>s.slice(0,2),avatarNode:()=>new Element('span'),formatChatTime:()=> 'Test time',roleLabel:u=>u.role,hasRole:(u,r)=>u.roles?.includes(r),membershipBadge:()=>null,toast:t=>notices.push(t),withButtonBusy:async(b,fn)=>fn(),buzz:()=>{},openFormModal:(...args)=>{modal=args;},go:(v,x)=>Object.assign(sandbox.state,{view:v},x),writeRoute:()=>{},render:()=>{},requestAnimationFrame:fn=>fn(),document:{querySelector:()=>null},window:{scrollTo:()=>{}},history:{length:1},setTimeout:()=>0,openListingDetail:()=>{},openPropertyShare:()=>{},refreshUnread:()=>{},renderTop:()=>{},renderTabs:()=>{}};
+const sandbox={homeIntro:intro,state,createBetterMascotRig:({variant,label})=>new Element('span',{class:'mascot-'+variant,'aria-label':label}),socialLinksBlock:()=>new Element('div'),URLSearchParams,location:{pathname:'/'},el:(...args)=>new Element(...args),iconSvg:()=>new Element('span'),twoUp:(...xs)=>new Element('div',{},xs),money:n=>'$'+Number(n).toLocaleString(),cents:n=>'$'+n/100,initials:s=>s.slice(0,2),avatarNode:()=>new Element('span'),formatChatTime:()=> 'Test time',roleLabel:u=>u.role,hasRole:(u,r)=>u.roles?.includes(r),membershipBadge:()=>null,toast:t=>notices.push(t),withButtonBusy:async(b,fn)=>fn(),buzz:()=>{},openFormModal:(...args)=>{modal=args;},go:(v,x)=>Object.assign(sandbox.state,{view:v},x),writeRoute:()=>{},render:()=>{},requestAnimationFrame:fn=>fn(),document:{querySelector:()=>null},window:{scrollTo:()=>{}},history:{length:1},setTimeout:()=>0,openListingDetail:()=>{},openPropertyShare:()=>{},refreshUnread:()=>{},renderTop:()=>{},renderTabs:()=>{}};
 vm.createContext(sandbox);
 function extract(name){const m=source.match(new RegExp('^(?:async )?function '+name+'\\(','m'));assert(m,name);const tail=source.slice(m.index+m[0].length),next=tail.search(/^(?:async )?function /m);return source.slice(m.index,next<0?source.length:m.index+m[0].length+next);}
 vm.runInContext(source.slice(source.indexOf('const ROUTED_VIEWS'),source.indexOf('function writeRoute')),sandbox);
@@ -34,16 +34,28 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
   assert.equal(home.children[0].className,'homehero');
   assert.equal(all(home.children[0],e=>e.className.includes('public-property-card')).length,1);
   assert.equal(home.children[1].className,'home-tool-section home-scroll-section');
-  for (const section of ['Try the tools','Better Dispo','Buyers Looking','Network & Messages','Wholesale Teams','Why Better','Explore before you join','Make better your standard.']) {
+  for (const section of ['Try the tools','Better Dispo','Buyers Looking','Network & Messages','Wholesale Teams','Why Better','Social media built for real estate','Furnish and finish a property','See where the community is active','A community for the trades, too','Better teaches you how','Make better your standard.']) {
     assert(home.text.includes(section), section);
   }
   const nav=sandbox.renderPublicNavigation();
-  for(const section of ['Why Better','Listings','Tools','iPhone app','Marketplace','AI Deal Analysis','Pricing']) assert(nav.text.includes(section),section);
+  for(const section of ['Why Better','Listings','Tools','Download','Marketplace','AI Deal Analysis','Pricing']) assert(nav.text.includes(section),section);
   assert.deepEqual(Array.from(nav.children, item => item.tag === 'details' ? item.children[0].text.trim().split(' ')[0] : item.attrs['aria-label'] || item.text),
-    ['Why Better', 'Listings', 'Pricing', 'Tools', 'iPhone app']);
+    ['Why Better', 'Listings', 'Pricing', 'Tools', 'Download']);
   assert.equal(all(nav,e=>e.tag==='a'&&e.text==='Why Better')[0].attrs.href,'/#why-better');
   assert.equal(all(home,e=>e.attrs.id==='why-better').length,1);
   assert.equal(all(nav,e=>e.tag==='a'&&e.text==='Pricing')[0].attrs.href,'/?view=pricing');
+  assert.equal(all(nav,e=>e.tag==='a'&&e.text==='Download')[0].attrs.href,'https://apps.apple.com/us/app/better-real-estate/id6828996701');
+  assert.equal(all(home,e=>e.tag==='a'&&e.text==='Learn wholesaling free')[0].attrs.href,'/?view=learn');
+  const why=all(home,e=>e.attrs.id==='why-better')[0];
+  assert.equal(all(why,e=>e.tag==='h3').length,5);
+  assert.equal(all(why,e=>e.className==='mascot-home').length,1);
+  assert(!why.text.includes('buyer matching'));
+  sandbox.applyRouteParams(new URLSearchParams('view=auth&mode=signup&next=learn'));
+  assert.equal(sandbox.state.postAuthTarget.view,'learn');
+  assert(sandbox.routeUrl().includes('next=learn'));
+  sandbox.applyRouteParams(new URLSearchParams('view=auth&intent=buyer&property=listing&next=learn'));
+  assert.equal(sandbox.state.postAuthTarget,null);
+  assert(!sandbox.routeUrl().includes('next=learn'));
   assert.equal(all(cards[0],e=>e.tag==='img').length,1);
   assert.equal(all(cards[0],e=>e.tag==='img')[0].attrs.src,'/api/img/11111111-1111-4111-8111-111111111111.jpg');
   const noPhoto=sandbox.renderPublicPropertyCard({id:'live-property',market:'Trenton, NJ',asking:100000,confirmedDaysAgo:null,photo:null});
