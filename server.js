@@ -1903,24 +1903,26 @@ app.get('/api/public/deal-preview/:intent', async (req, res, next) => {
     const db = await loadDB();
     if (intent === 'buyer') {
       const realOwners = new Set(db.users.filter(user => !isDemoUser(user)).map(user => user.id));
+      const multiple = req.query.limit === '3';
       const newest = db.listings
         .filter(listing => !listing.demo && !listing.sold && !listing.closedVerified && realOwners.has(listing.ownerId))
         .map(listing => ({ listing, freshness: listingFreshness(listing) }))
         .filter(({ freshness }) => freshness.availabilityStatus === 'active')
-        .sort((a, b) => (Date.parse(b.listing.createdAt) || 0) - (Date.parse(a.listing.createdAt) || 0))[0];
-      if (!newest) return res.json({ property: null });
-
-      const { listing, freshness } = newest;
-      const cover = Array.isArray(listing.photos) ? listing.photos[0] : null;
-      const publicPhoto = typeof cover === 'string' && /^\/(?:api\/img|uploads)\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.(?:jpe?g|png|webp|gif)$/i.test(cover) ? cover : null;
-      return res.json({ property: {
-        id: listing.id,
-        market: previewMarket(listing.city),
-        propertyType: normalizePropertyType(listing.propertyType) || null,
-        asking: previewPrice(listing.asking),
-        photo: publicPhoto,
-        confirmedDaysAgo: Number.isFinite(Date.parse(listing.lastConfirmedAt)) ? freshness.confirmedDaysAgo : null
-      } });
+        .sort((a, b) => (Date.parse(b.listing.createdAt) || 0) - (Date.parse(a.listing.createdAt) || 0))
+        .slice(0, multiple ? 3 : 1);
+      const properties = newest.map(({ listing, freshness }) => {
+        const cover = Array.isArray(listing.photos) ? listing.photos[0] : null;
+        const publicPhoto = typeof cover === 'string' && /^\/(?:api\/img|uploads)\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.(?:jpe?g|png|webp|gif)$/i.test(cover) ? cover : null;
+        return {
+          id: listing.id,
+          market: previewMarket(listing.city),
+          propertyType: normalizePropertyType(listing.propertyType) || null,
+          asking: previewPrice(listing.asking),
+          photo: publicPhoto,
+          confirmedDaysAgo: Number.isFinite(Date.parse(listing.lastConfirmedAt)) ? freshness.confirmedDaysAgo : null
+        };
+      });
+      return res.json(multiple ? { properties } : { property: properties[0] || null });
     }
 
     const rows = [];
