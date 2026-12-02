@@ -59,6 +59,27 @@ async function run() {
     }
     listing.photos = [];
 
+    const recentUrl = base + '/api/public/deal-preview/buyer?limit=3';
+    const two = await (await fetch(recentUrl)).json();
+    assert.deepEqual(two.properties.map(item => item.id), ['listing', 'older']);
+    assert.equal(two.properties[1].market, null);
+    const older = db.listings.find(item => item.id === 'older');
+    db.listings.push(
+      { ...older, id: 'third-newest', createdAt: new Date(Date.now() - 6 * 86400000).toISOString() },
+      { ...older, id: 'newest', createdAt: new Date().toISOString(), photos: [cover] }
+    );
+    const recent = await fetch(recentUrl);
+    assert.equal(recent.headers.get('cache-control'), 'no-store');
+    const { properties } = await recent.json();
+    assert.deepEqual(properties.map(item => item.id), ['newest', 'listing', 'third-newest']);
+    assert.equal(properties[0].photo, cover);
+    assert.deepEqual(Object.keys(properties[0]).sort(), Object.keys(property).sort());
+    const previouslyActive = db.listings.filter(item => !item.sold);
+    for (const item of previouslyActive) item.sold = true;
+    assert.deepEqual(await (await fetch(recentUrl)).json(), { properties: [] });
+    assert.deepEqual(await (await fetch(base + '/api/public/deal-preview/buyer')).json(), { property: null });
+    for (const item of previouslyActive) item.sold = false;
+
     const sellerResponse = await fetch(base + '/api/public/deal-preview/seller');
     assert.equal(sellerResponse.status, 200);
     assert.equal(sellerResponse.headers.get('cache-control'), 'no-store');

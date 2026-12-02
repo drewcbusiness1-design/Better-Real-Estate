@@ -13,7 +13,7 @@ vm.createContext(sandbox);
 function extract(name){const m=source.match(new RegExp('^(?:async )?function '+name+'\\(','m'));assert(m,name);const tail=source.slice(m.index+m[0].length),next=tail.search(/^(?:async )?function /m);return source.slice(m.index,next<0?source.length:m.index+m[0].length+next);}
 vm.runInContext(source.slice(source.indexOf('const ROUTED_VIEWS'),source.indexOf('function writeRoute')),sandbox);
 vm.runInContext(source.slice(source.indexOf('/* Shared screen context:'),source.indexOf('function renderHome()')),sandbox);
-for(const name of ['renderHome','renderHomeListing','renderPublicPropertyCard','capability','renderPublicNavigation','canEditProperty','renderFeed','propertyCard','renderDetail','dealCalculator','renderProfile','renderChat','renderPipeline','renderDealRoom'])vm.runInContext(extract(name),sandbox);
+for(const name of ['renderHome','renderWhyBetter','renderHomeListing','renderDealPreview','renderPublicPropertyCard','capability','renderPublicNavigation','canEditProperty','renderFeed','propertyCard','renderDetail','dealCalculator','renderProfile','renderChat','renderPipeline','renderDealRoom'])vm.runInContext(extract(name),sandbox);
 const all=(e,p)=>!(e instanceof Element)?[]:[...(p(e)?[e]:[]),...e.children.flatMap(x=>all(x,p))];
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 (async()=>{
@@ -34,11 +34,15 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
   assert.equal(home.children[0].className,'homehero');
   assert.equal(all(home.children[0],e=>e.className.includes('public-property-card')).length,1);
   assert.equal(home.children[1].className,'home-tool-section home-scroll-section');
-  for (const section of ['Try the tools','Better Dispo','Buyers Looking','Network & Messages','Wholesale Teams','Make better your standard.']) {
+  for (const section of ['Try the tools','Better Dispo','Buyers Looking','Network & Messages','Wholesale Teams','Why Better','Explore before you join','Make better your standard.']) {
     assert(home.text.includes(section), section);
   }
   const nav=sandbox.renderPublicNavigation();
-  for(const section of ['Products','Platforms','Marketplace','AI Deal Analysis','Pricing']) assert(nav.text.includes(section),section);
+  for(const section of ['Why Better','Listings','Tools','iPhone app','Marketplace','AI Deal Analysis','Pricing']) assert(nav.text.includes(section),section);
+  assert.deepEqual(Array.from(nav.children, item => item.tag === 'details' ? item.children[0].text.trim().split(' ')[0] : item.attrs['aria-label'] || item.text),
+    ['Why Better', 'Listings', 'Pricing', 'Tools', 'iPhone app']);
+  assert.equal(all(nav,e=>e.tag==='a'&&e.text==='Why Better')[0].attrs.href,'/#why-better');
+  assert.equal(all(home,e=>e.attrs.id==='why-better').length,1);
   assert.equal(all(nav,e=>e.tag==='a'&&e.text==='Pricing')[0].attrs.href,'/?view=pricing');
   assert.equal(all(cards[0],e=>e.tag==='img').length,1);
   assert.equal(all(cards[0],e=>e.tag==='img')[0].attrs.src,'/api/img/11111111-1111-4111-8111-111111111111.jpg');
@@ -63,6 +67,14 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
   await tick();
   assert(unavailable.text.includes('The latest listing is temporarily unavailable.'));
   assert(unavailable.text.includes('Try the tools'));
+  sandbox.api=async(method,path)=>{
+    assert.equal(path,'/api/public/deal-preview/buyer?limit=3');
+    return {properties:['latest','second','third'].map(id=>({ id, confirmedDaysAgo:null }))};
+  };
+  const preview=sandbox.renderDealPreview();
+  await tick();
+  assert.deepEqual(all(preview,e=>e.className.includes('property-preview-link')).map(link=>new URLSearchParams(link.attrs.href.slice(2)).get('property')),
+    ['latest','second','third']);
   console.log('PASS homepage latest listing, CTA, selected-property signup, empty and unavailable states, and retired demo route');
 sandbox.verifyBanner=()=>null;sandbox.trialBar=()=>null;sandbox.state={view:'feed',user:{id:'real-member'},feedMode:'for-you',access:{pro:true}};sandbox.api=async(method,path)=>{liveCalls++;assert.equal(path,'/api/feed?mode=for-you');return {feed:[{id:'live-property',address:'Live property',city:'Real market',ownerId:'real-owner',ownerName:'Real owner',propertyType:'Single family',asking:100000,photos:[]}],access:{pro:true}};};const live=await sandbox.renderFeed();assert(live.text.includes('Live property'));assert(!live.text.includes('SAMPLE'));assert.equal(liveCalls,1);assert.equal(sandbox.state.user.id,'real-member');console.log('PASS production renderer default retains live API context');
 sandbox.state={view:'dealroom',detailId:'real-property',user:{id:'real-member'}};sandbox.renderVault=async()=>new Element('div');sandbox.api=async(method,path)=>{if(path.endsWith('/deal-room'))return {room:{stage:'intake',tasks:[]},listing:{address:'Live property',city:'Real market'},canManage:true,messages:[],offers:[]};if(path.endsWith('/comp-board'))return {board:{comps:[]}};if(path.endsWith('/activity'))return {activity:[]};throw Error(path);};const room=await sandbox.renderDealRoom();assert(room.text.includes('Transaction tools'));assert(room.text.includes('Collaborative comp board'));assert(all(room,e=>e.className==='ops-card deal-tools').length===1);console.log('PASS production Deal room retains full transaction tools');

@@ -264,8 +264,8 @@ function routeUrl(view = state.view) {
 function writeRoute(mode = 'push') {
   window.BetterPixel?.pause();
   const url = routeUrl();
-  const current = location.pathname + location.search;
-  if (mode === 'replace') history.replaceState({ bre: true }, '', url);
+  const current = location.pathname + location.search + location.hash;
+  if (mode === 'replace') history.replaceState({ bre: true }, '', url + (state.view === 'home' && location.hash === '#why-better' ? location.hash : ''));
   else if (url !== current) history.pushState({ bre: true }, '', url);
 }
 
@@ -402,6 +402,10 @@ function render() {
 }
 window.addEventListener('popstate', () => {
   const params = new URLSearchParams(location.search);
+  if (state.view === 'home' && !params.has('view') && location.hash === '#why-better') {
+    document.getElementById('why-better')?.scrollIntoView();
+    return;
+  }
   const requested = applyRouteParams(params);
   if (state.user && requested === 'auth' && state.authDealIntent) Object.assign(state, dealPathDestination(state.authDealIntent, state.authPreviewId));
   else if (state.user) state.view = requested && ROUTED_VIEWS.has(requested) && !['home','auth'].includes(requested) ? requested : defaultMemberDashboard();
@@ -669,6 +673,21 @@ function renderTabs() {
 }
 
 let appRenderGeneration=0;
+let whyMotionObserver;
+function observeWhyBetter(section) {
+  whyMotionObserver?.disconnect();
+  if (!section || !window.IntersectionObserver || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  section.classList.add('why-motion');
+  whyMotionObserver = new IntersectionObserver((entries, observer) => {
+    for (const entry of entries) {
+      if (entry.intersectionRatio < 0.32) continue;
+      entry.target.classList.add('why-in-view');
+      observer.unobserve(entry.target);
+    }
+  }, { threshold: 0.32 });
+  section.querySelectorAll('.home-why-reason').forEach(reason => whyMotionObserver.observe(reason));
+}
+
 async function renderApp() {
   const generation=++appRenderGeneration;
   const app = document.getElementById('app');
@@ -696,6 +715,7 @@ async function renderApp() {
     if (generation!==appRenderGeneration || state.view !== requestedView || (requestedView === 'detail' && state.detailId !== requestedDetailId) || (requestedView==='compose'&&(state.composeEditId||null)!==requestedComposeEditId)) return;
     const preserveDetailScroll = requestedView === 'detail' ? window.scrollY : null;
     app.replaceChildren(rendered);
+    observeWhyBetter(app.querySelector('#why-better'));
     window.betterStartupReady?.();
     window.BetterPixel?.update({view:requestedView,signedIn:!!state.user,adMeasurement:state.user?.settings?.adMeasurement});
     if (requestedView === 'detail') {
@@ -747,6 +767,8 @@ function renderHome() {
       ])
     ])));
 
+  wrap.appendChild(renderWhyBetter());
+
   const community = window.BetterHome?.community(el, api);
   if (community) wrap.appendChild(community);
 
@@ -763,6 +785,27 @@ function renderHome() {
   return wrap;
 }
 
+function renderWhyBetter() {
+  const reasons = [
+    ['network', 'Build a network around your deals', 'Follow people in your market, see what buyers are looking for, and message members directly when there’s a fit.'],
+    ['home', 'Explore before you join', 'Preview current listings, try the tools with sample data, and compare plans right on the site. Better is also available on iPhone.'],
+    ['search', 'Take the first step with confidence', 'New to investing? Start by browsing properties and reading buyer criteria. Join for free when you’re ready to save a search or start a conversation.']
+  ];
+  return el('section', { id: 'why-better', class: 'home-why', tabindex: '-1', 'aria-labelledby': 'why-better-title' },
+    el('div', { class: 'homewide home-why-layout' }, [
+      el('header', { class: 'home-section-heading' }, [
+        el('h2', { id: 'why-better-title' }, 'Why Better'),
+        el('p', {}, 'Find a deal. Get to know the people behind it.')
+      ]),
+      el('ul', { class: 'home-why-list' }, reasons.map(([icon, title, description]) =>
+        el('li', { class: 'home-why-reason' }, [
+          el('span', { class: 'homecap-icon' }, iconSvg(icon, 20)),
+          el('div', {}, [el('h3', {}, title), el('p', {}, description)])
+        ])
+      ))
+    ]));
+}
+
 function renderHomeListing() {
   const content = el('div', { class: 'home-listing-content', 'aria-busy': 'true' });
   const notice = el('p', { class: 'hint', role: 'status' }, 'Loading the latest listing…');
@@ -772,12 +815,20 @@ function renderHomeListing() {
     notice.textContent = property ? '' : 'No current listings to preview.';
   }).catch(() => {
     notice.textContent = 'The latest listing is temporarily unavailable.';
-  }).finally(() => content.setAttribute('aria-busy', 'false'));
+  }).finally(() => {
+    content.setAttribute('aria-busy', 'false');
+    // A late hero card can move the anchor after the browser restores scroll.
+    if (location.hash === '#why-better') requestAnimationFrame(() => {
+      if (content.isConnected && location.hash === '#why-better') {
+        document.getElementById('why-better')?.scrollIntoView();
+      }
+    });
+  });
 
   return el('section', { class: 'home-listing-section', id: 'latest-listing', 'aria-label': 'Latest listing' }, content);
 }
 
-function renderPublicPropertyCard(property) {
+function renderPublicPropertyCard(property, fillPhotoSpace = false) {
   const days = property.confirmedDaysAgo;
   const freshness = days === null || days >= 7 ? 'Needs seller confirmation'
     : days === 0 ? 'Seller confirmed today' : 'Seller confirmed ' + days + (days === 1 ? ' day ago' : ' days ago');
@@ -792,6 +843,9 @@ function renderPublicPropertyCard(property) {
     continueDealPath('buyer', property.id);
   });
 
+  const noPhoto = () => el('div', { class: 'public-property-no-photo' }, [
+    iconSvg('home', 25), el('span', {}, 'No photo provided')
+  ]);
   const photo = property.photo ? el('img', {
     class: 'public-property-photo',
     src: property.photo,
@@ -800,8 +854,11 @@ function renderPublicPropertyCard(property) {
     height: '270',
     loading: 'lazy',
     decoding: 'async',
-    onerror: event => event.currentTarget.remove()
-  }) : null;
+    onerror: event => {
+      if (fillPhotoSpace) event.currentTarget.replaceWith(noPhoto());
+      else event.currentTarget.remove();
+    }
+  }) : fillPhotoSpace ? noPhoto() : null;
   return el('article', { class: 'deal-preview-card public-property-card' }, [
     photo,
     el('div', { class: 'public-property-summary' }, [
@@ -818,8 +875,8 @@ function renderDealPreview() {
   const intent = state.previewIntent || 'buyer';
   const seller = intent === 'seller';
   const wrap = el('div', { class: 'page deal-preview' });
-  const rows = el('div', { class: seller ? 'deal-preview-grid' : 'deal-preview-grid deal-preview-single', 'aria-busy': 'true' });
-  const notice = el('p', { class: 'sub', role: 'status' }, seller ? 'Loading public buy boxes…' : 'Loading the latest property…');
+  const rows = el('div', { class: seller ? 'deal-preview-grid' : 'deal-preview-grid deal-preview-properties', 'aria-busy': 'true' });
+  const notice = el('p', { class: 'sub', role: 'status' }, seller ? 'Loading public buy boxes…' : 'Loading the latest listings…');
   const action = (text, fn, primary = false) => el('button', {
     type: 'button', class: primary ? 'btn-primary' : 'btn-ghost', onclick: fn
   }, text);
@@ -830,12 +887,12 @@ function renderDealPreview() {
     el('h1', {}, seller ? 'Find buyers for your deal' : 'Find investment deals'),
     el('p', { class: 'sub' }, seller
       ? 'Review published buy boxes before sharing your deal. Join to see the buyers and message those whose criteria fit.'
-      : 'Preview the newest current listing. Members can open full details, contact sellers and use Better’s built-in AI Deal Analysis.'),
+      : 'Preview the latest listings. Members can open full details, contact sellers and use Better’s built-in AI Deal Analysis.'),
     el('div', { class: 'deal-preview-nav' }, [
       action(state.user ? (seller ? 'Open Buyers Looking' : 'Open property feed') : (seller ? 'Join to connect with buyers' : 'Join to browse deals'), () => continueDealPath(intent), true)
     ]),
     el('section', { class: 'deal-preview-list' }, [
-      el('h2', {}, seller ? 'Published buy boxes' : 'Latest property preview'),
+      el('h2', {}, seller ? 'Published buy boxes' : 'Latest property previews'),
       el('p', { class: 'hint' }, seller
         ? 'A verified profile badge refers to the member’s account. Confirm funding and closing terms with the buyer.'
         : 'Prices and availability are seller-reported. Confirm both before making an offer.'),
@@ -844,8 +901,9 @@ function renderDealPreview() {
     ])
   );
 
-  api('GET', '/api/public/deal-preview/' + intent).then(data => {
-    const previews = seller ? data.buyBoxes : data.property ? [data.property] : [];
+  const endpoint = seller ? '/api/public/deal-preview/seller' : '/api/public/deal-preview/buyer?limit=3';
+  api('GET', endpoint).then(data => {
+    const previews = seller ? data.buyBoxes : data.properties ?? (data.property ? [data.property] : []);
     rows.setAttribute('aria-busy', 'false');
     notice.textContent = previews.length ? '' : (seller ? 'No public buy boxes to preview right now.' : 'No current listings to preview right now.');
     for (const preview of previews) {
@@ -859,7 +917,7 @@ function renderDealPreview() {
           preview.verified ? el('span', { class: 'deal-preview-verified' }, 'Verified profile') : null
         ]));
       } else {
-        rows.appendChild(renderPublicPropertyCard(preview));
+        rows.appendChild(renderPublicPropertyCard(preview, true));
       }
     }
   }).catch(() => {
@@ -905,16 +963,16 @@ function renderPublicNavigation() {
     openHomeFeature(title);
   } }, title);
   nav.append(
-    menu('Products', [
-      el('a', { href: '/?view=preview&intent=buyer' }, 'Property Feed'),
-      ...['Buyers Looking', 'Better Dispo', 'Network & Messages', 'Wholesale Teams', 'AI Deal Analysis', 'Marketplace'].map(preview)
-    ]),
-    menu('Platforms', [
-      el('a', { href: '/?view=preview&intent=buyer' }, 'Explore Better on the web'),
-      el('a', { href: 'https://apps.apple.com/us/app/better-real-estate/id6828996701' }, 'Better for iPhone')
-    ]),
-    el('a', { href: '/?view=pricing', class: 'public-pricing-link',
-      'aria-current': state.view === 'pricing' ? 'page' : null }, 'Pricing')
+    el('a', { href: '/#why-better', class: 'public-nav-link' }, 'Why Better'),
+    el('a', { href: '/?view=preview&intent=buyer', class: 'public-nav-link',
+      'aria-current': state.view === 'preview' && state.previewIntent === 'buyer' ? 'page' : null }, 'Listings'),
+    el('a', { href: '/?view=pricing', class: 'public-nav-link',
+      'aria-current': state.view === 'pricing' ? 'page' : null }, 'Pricing'),
+    menu('Tools', ['Buyers Looking', 'Better Dispo', 'Network & Messages', 'Wholesale Teams', 'AI Deal Analysis', 'Marketplace'].map(preview)),
+    el('a', { href: 'https://apps.apple.com/us/app/better-real-estate/id6828996701', class: 'public-nav-link public-app-link', 'aria-label': 'iPhone app' }, [
+      el('span', {}, 'iPhone app'),
+      el('span', { class: 'public-app-short', 'aria-hidden': 'true' }, 'iOS')
+    ])
   );
   return nav;
 }
@@ -3152,7 +3210,7 @@ function tutorialStepsFor(tier=tutorialTier()){
  {view:'servicesdirectory',selector:'.service-workspace',min:0,release:84,title:'Find property services',copy:'Services, Find services, Messages, Network and Profile stay in the service workspace. Main dashboard returns to the full platform. Search providers and request quotes; verify qualifications directly.'},
  {view:'affiliate',selector:'.affiliate-center',min:0,release:73,title:'Individual commission agreements',copy:'Admin can propose a personal commission rate. Review and accept it in Affiliate Center to activate it for future eligible first paid memberships. A custom rate replaces automatic leaderboard increases until you accept a return to automatic rates. Past earnings keep their original rate.'},
  {view:'home',selector:'.home-listing-section',min:0,release:81,title:'See the latest property before joining',copy:'The latest listing sits beside Join Better. Select View property details to sign in or create an account and continue to that property.'},
- {view:'home',selector:'.homecap-panel',min:0,release:81,title:'Try a tool from the homepage',copy:'Use Products or Try the tools to explore buyer criteria, messages, distribution and team assignments with sample data. Visit Pricing to compare web plans before joining.'},
+ {view:'home',selector:'.homecap-panel',min:0,release:81,title:'Try a tool from the homepage',copy:'Use the Tools menu or Try the tools to explore buyer criteria, messages, distribution and team assignments with sample data. Visit Pricing to compare web plans before joining.'},
  {view:'home',selector:'#sitefooter',min:0,release:73,title:'Public real estate guides',copy:'Open Real estate guides in the footer for free guides to posting wholesale properties, finding buyers and reviewing deal evidence. Property Share links provide a branded preview; share only information you are authorized to publish.'},
  {view:'settings',selector:'#app .page',min:0,release:71,title:'Advertising measurement preferences',copy:'Optional Meta Pixel measures public marketing page visits. You can turn advertising measurement off in Settings. Private pages and browser privacy signals are respected; email and phone preferences are separate.'},
  {view:'pipeline',selector:'.pipeline-room-button',min:1,release:79,title:'Open the linked deal room',copy:'Use Deal room on a linked pipeline card to open that property’s existing room. Access still follows the property’s permissions.'},
