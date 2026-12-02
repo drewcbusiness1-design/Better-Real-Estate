@@ -34,16 +34,26 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
   assert.equal(home.children[0].className,'homehero');
   assert.equal(all(home.children[0],e=>e.className.includes('public-property-card')).length,1);
   assert.equal(home.children[1].className,'home-tool-section home-scroll-section');
-  for (const section of ['Try the tools','Better Dispo','Buyers Looking','Network & Messages','Wholesale Teams','Why Better','Explore before you join','Make better your standard.']) {
+  for (const section of ['Try the tools','Better Dispo','Buyers Looking','Network & Messages','Wholesale Teams','Why Better','Know what buyers want before you post','Follow the people behind the deals','Keep the property with the conversation','Better teaches you how','Make better your standard.']) {
     assert(home.text.includes(section), section);
   }
   const nav=sandbox.renderPublicNavigation();
-  for(const section of ['Why Better','Listings','Tools','iPhone app','Marketplace','AI Deal Analysis','Pricing']) assert(nav.text.includes(section),section);
+  for(const section of ['Why Better','Listings','Tools','Download','Marketplace','AI Deal Analysis','Pricing']) assert(nav.text.includes(section),section);
   assert.deepEqual(Array.from(nav.children, item => item.tag === 'details' ? item.children[0].text.trim().split(' ')[0] : item.attrs['aria-label'] || item.text),
-    ['Why Better', 'Listings', 'Pricing', 'Tools', 'iPhone app']);
+    ['Why Better', 'Listings', 'Pricing', 'Tools', 'Download']);
   assert.equal(all(nav,e=>e.tag==='a'&&e.text==='Why Better')[0].attrs.href,'/#why-better');
   assert.equal(all(home,e=>e.attrs.id==='why-better').length,1);
   assert.equal(all(nav,e=>e.tag==='a'&&e.text==='Pricing')[0].attrs.href,'/?view=pricing');
+  assert.equal(all(nav,e=>e.tag==='a'&&e.text==='Download')[0].attrs.href,'https://apps.apple.com/us/app/better-real-estate/id6828996701');
+  assert.equal(all(home,e=>e.tag==='a'&&e.text==='Learn wholesaling free')[0].attrs.href,'/?view=learn');
+  assert.deepEqual(all(home,e=>e.tag==='img'&&e.attrs.src.includes('/mascot-poses/')).map(e=>e.attrs.src),
+    ['/mascot-poses/idle.webp', '/mascot-poses/excited.webp']);
+  sandbox.applyRouteParams(new URLSearchParams('view=auth&mode=signup&next=learn'));
+  assert.equal(sandbox.state.postAuthTarget.view,'learn');
+  assert(sandbox.routeUrl().includes('next=learn'));
+  sandbox.applyRouteParams(new URLSearchParams('view=auth&intent=buyer&property=listing&next=learn'));
+  assert.equal(sandbox.state.postAuthTarget,null);
+  assert(!sandbox.routeUrl().includes('next=learn'));
   assert.equal(all(cards[0],e=>e.tag==='img').length,1);
   assert.equal(all(cards[0],e=>e.tag==='img')[0].attrs.src,'/api/img/11111111-1111-4111-8111-111111111111.jpg');
   const noPhoto=sandbox.renderPublicPropertyCard({id:'live-property',market:'Trenton, NJ',asking:100000,confirmedDaysAgo:null,photo:null});

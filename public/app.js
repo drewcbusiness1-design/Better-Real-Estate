@@ -205,6 +205,8 @@ function applyRouteParams(params) {
   const requested = params.get('view');
   state.authDealIntent = requested === 'auth' ? dealIntent(params.get('intent')) : null;
   state.authPreviewId = state.authDealIntent === 'buyer' ? previewListingId(params.get('property')) : null;
+  if (requested === 'auth' && params.get('next') === 'learn' && !state.authDealIntent) state.postAuthTarget = { view: 'learn' };
+  else if (state.postAuthTarget?.view === 'learn') state.postAuthTarget = null;
   if (requested === 'preview') state.previewIntent = dealIntent(params.get('intent')) || 'buyer';
   if(requested==='auth'&&['login','signup'].includes(params.get('mode')))state.authMode=params.get('mode');
   state.navigationWorkspace = params.get('workspace') === 'services' || ['services','servicesdirectory'].includes(requested) ? 'services' : 'main';
@@ -242,6 +244,7 @@ function routeUrl(view = state.view) {
     p.set('mode', state.authMode === 'login' ? 'login' : 'signup');
     if (state.authDealIntent) p.set('intent', state.authDealIntent);
     if (state.authPreviewId) p.set('property', state.authPreviewId);
+    if (state.postAuthTarget?.view === 'learn' && !state.authDealIntent && !state.companyInviteToken) p.set('next', 'learn');
   }
   if (view === 'compose' && state.composeEditId) p.set('id', state.composeEditId);
   if (view === 'profile' && state.profileId) p.set('user', state.profileId);
@@ -313,6 +316,11 @@ async function boot() {
   else if (state.resetToken) state.view = 'reset';
   else if (state.companyInviteToken && state.user) state.view = 'companyjoin';
   else if (state.user && requestedView === 'auth' && state.authDealIntent) Object.assign(state, dealPathDestination(state.authDealIntent, state.authPreviewId));
+  else if (state.user && requestedView === 'auth' && state.postAuthTarget?.view === 'learn') {
+    state.view = 'learn';
+    state.guideCourseModule = state.user.settings?.guideCourseLastModule || 'foundations';
+    state.postAuthTarget = null;
+  }
   else if (state.user) state.view = requestedView && ROUTED_VIEWS.has(requestedView) && !['home','auth'].includes(requestedView) ? requestedView : defaultMemberDashboard();
   else if (state.companyInviteToken) { state.view = 'auth'; state.authMode = 'signup'; }
   else {
@@ -681,11 +689,19 @@ function observeWhyBetter(section) {
   whyMotionObserver = new IntersectionObserver((entries, observer) => {
     for (const entry of entries) {
       if (entry.intersectionRatio < 0.32) continue;
-      entry.target.classList.add('why-in-view');
-      observer.unobserve(entry.target);
+      const target = entry.target;
+      observer.unobserve(target);
+      const wave = target.querySelector('.home-why-dog-wave');
+      if (!wave) target.classList.add('why-in-view');
+      else wave.decode().then(() => {
+        if (!target.isConnected) return;
+        const bounds = target.getBoundingClientRect();
+        if (bounds.bottom > 0 && bounds.top < window.innerHeight) target.classList.add('why-in-view');
+        else observer.observe(target);
+      }).catch(() => {});
     }
   }, { threshold: 0.32 });
-  section.querySelectorAll('.home-why-reason').forEach(reason => whyMotionObserver.observe(reason));
+  section.querySelectorAll('.home-why-reason, .home-why-dog').forEach(element => whyMotionObserver.observe(element));
 }
 
 async function renderApp() {
@@ -787,20 +803,42 @@ function renderHome() {
 
 function renderWhyBetter() {
   const reasons = [
-    ['network', 'Build a network around your deals', 'Follow people in your market, see what buyers are looking for, and message members directly when there’s a fit.'],
-    ['home', 'Explore before you join', 'Preview current listings, try the tools with sample data, and compare plans right on the site. Better is also available on iPhone.'],
-    ['search', 'Take the first step with confidence', 'New to investing? Start by browsing properties and reading buyer criteria. Join for free when you’re ready to save a search or start a conversation.']
+    ['search', 'Know what buyers want before you post', 'Wholesaling a deal? Check Buyers Looking for target markets, property types, and budgets. Use Better Dispo to look for a fit before you write your pitch.', 'See how buyer matching works', 'Better Dispo'],
+    ['network', 'Follow the people behind the deals', 'A property shows you what’s for sale. The feed and member profiles show you who’s active in your market. Follow the people whose deals fit your criteria, then build the relationship over time.', 'Try the network preview', 'Network & Messages'],
+    ['home', 'Keep the property with the conversation', 'When a listing sparks a conversation, Better can keep that property attached to the chat. Open the deal from the conversation when it’s time to revisit the details or talk through an offer.', 'Browse recent listings', null]
   ];
+  const pose = (name, className, alt = '') => el('img', {
+    class: className, src: '/mascot-poses/' + name + '.webp', width: '608', height: '760',
+    loading: 'lazy', decoding: 'async', alt
+  });
   return el('section', { id: 'why-better', class: 'home-why', tabindex: '-1', 'aria-labelledby': 'why-better-title' },
     el('div', { class: 'homewide home-why-layout' }, [
-      el('header', { class: 'home-section-heading' }, [
-        el('h2', { id: 'why-better-title' }, 'Why Better'),
-        el('p', {}, 'Find a deal. Get to know the people behind it.')
+      el('div', { class: 'home-why-intro' }, [
+        el('header', { class: 'home-section-heading' }, [
+          el('h2', { id: 'why-better-title' }, 'Why Better'),
+          el('p', {}, 'See who’s buying, follow who’s finding deals, and keep the property in the conversation.')
+        ]),
+        el('div', { class: 'home-why-course' }, [
+          el('div', { class: 'home-why-dog' }, [
+            pose('idle', 'home-why-dog-idle', 'Better Dog, a golden retriever in sunglasses'),
+            pose('excited', 'home-why-dog-wave')
+          ]),
+          el('div', { class: 'home-why-course-copy' }, [
+            el('h3', {}, 'Better teaches you how'),
+            el('p', {}, 'The free Learn Wholesaling course takes you from finding a deal to working with buyers, with practice in Better’s tools.'),
+            el('a', { class: 'btn-primary home-why-course-link', href: '/?view=learn' }, 'Learn wholesaling free')
+          ])
+        ])
       ]),
-      el('ul', { class: 'home-why-list' }, reasons.map(([icon, title, description]) =>
+      el('ul', { class: 'home-why-list' }, reasons.map(([icon, title, description, action, demo]) =>
         el('li', { class: 'home-why-reason' }, [
           el('span', { class: 'homecap-icon' }, iconSvg(icon, 20)),
-          el('div', {}, [el('h3', {}, title), el('p', {}, description)])
+          el('div', {}, [
+            el('h3', {}, title), el('p', {}, description),
+            demo
+              ? el('button', { class: 'home-why-action', type: 'button', 'aria-haspopup': 'dialog', onclick: () => openHomeFeature(demo) }, action)
+              : el('a', { class: 'home-why-action', href: '/?view=preview&intent=buyer' }, action)
+          ])
         ])
       ))
     ]));
@@ -969,10 +1007,7 @@ function renderPublicNavigation() {
     el('a', { href: '/?view=pricing', class: 'public-nav-link',
       'aria-current': state.view === 'pricing' ? 'page' : null }, 'Pricing'),
     menu('Tools', ['Buyers Looking', 'Better Dispo', 'Network & Messages', 'Wholesale Teams', 'AI Deal Analysis', 'Marketplace'].map(preview)),
-    el('a', { href: 'https://apps.apple.com/us/app/better-real-estate/id6828996701', class: 'public-nav-link public-app-link', 'aria-label': 'iPhone app' }, [
-      el('span', {}, 'iPhone app'),
-      el('span', { class: 'public-app-short', 'aria-hidden': 'true' }, 'iOS')
-    ])
+    el('a', { href: 'https://apps.apple.com/us/app/better-real-estate/id6828996701', class: 'public-nav-link' }, 'Download')
   );
   return nav;
 }
@@ -1001,6 +1036,9 @@ function renderAuth() {
 
   if(isSignup)wrap.appendChild(el('p',{class:'hint'},'Verify your email to claim an available Founding Member spot among the first 50 eligible members. Signup alone does not reserve a spot. Affiliate-only accounts are excluded.'));
   const intent = state.companyInviteToken ? null : state.authDealIntent;
+  if (!state.companyInviteToken && state.postAuthTarget?.view === 'learn') {
+    wrap.appendChild(el('p', { class: 'hint' }, 'Continue to the free Learn Wholesaling course.'));
+  }
   if (intent) {
     wrap.appendChild(el('p', { class: 'hint' }, intent === 'seller'
       ? 'Continue to Buyers Looking to compare buy boxes and contact buyers.'
@@ -3210,7 +3248,7 @@ function tutorialStepsFor(tier=tutorialTier()){
  {view:'servicesdirectory',selector:'.service-workspace',min:0,release:84,title:'Find property services',copy:'Services, Find services, Messages, Network and Profile stay in the service workspace. Main dashboard returns to the full platform. Search providers and request quotes; verify qualifications directly.'},
  {view:'affiliate',selector:'.affiliate-center',min:0,release:73,title:'Individual commission agreements',copy:'Admin can propose a personal commission rate. Review and accept it in Affiliate Center to activate it for future eligible first paid memberships. A custom rate replaces automatic leaderboard increases until you accept a return to automatic rates. Past earnings keep their original rate.'},
  {view:'home',selector:'.home-listing-section',min:0,release:81,title:'See the latest property before joining',copy:'The latest listing sits beside Join Better. Select View property details to sign in or create an account and continue to that property.'},
- {view:'home',selector:'.homecap-panel',min:0,release:81,title:'Try a tool from the homepage',copy:'Use the Tools menu or Try the tools to explore buyer criteria, messages, distribution and team assignments with sample data. Visit Pricing to compare web plans before joining.'},
+ {view:'home',selector:'.homecap-panel',min:0,release:81,title:'Try a tool from the homepage',copy:'Use the Tools menu or Try the tools to explore buyer criteria, messages, distribution and team assignments with sample data. Visit Why Better for the free wholesaling course and Pricing to compare web plans.'},
  {view:'home',selector:'#sitefooter',min:0,release:73,title:'Public real estate guides',copy:'Open Real estate guides in the footer for free guides to posting wholesale properties, finding buyers and reviewing deal evidence. Property Share links provide a branded preview; share only information you are authorized to publish.'},
  {view:'settings',selector:'#app .page',min:0,release:71,title:'Advertising measurement preferences',copy:'Optional Meta Pixel measures public marketing page visits. You can turn advertising measurement off in Settings. Private pages and browser privacy signals are respected; email and phone preferences are separate.'},
  {view:'pipeline',selector:'.pipeline-room-button',min:1,release:79,title:'Open the linked deal room',copy:'Use Deal room on a linked pipeline card to open that property’s existing room. Access still follows the property’s permissions.'},
