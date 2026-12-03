@@ -212,8 +212,8 @@ function applyRouteParams(params) {
   if(requested==='auth'&&['login','signup'].includes(params.get('mode')))state.authMode=params.get('mode');
   state.navigationWorkspace = params.get('workspace') === 'services' || ['services','servicesdirectory'].includes(requested) ? 'services' : 'main';
   if (requested && ROUTED_VIEWS.has(requested)) state.view = requested;
-  pendingFeedRestoreId = requested === 'feed' ? params.get('feedItem') || null : null;
-  if(state.view==='feed'){state.feedFocusId=pendingFeedRestoreId;state.feedMode=params.get('mode')==='following'?'following':'for-you';}
+  pendingFeedRestoreId = !requested || requested === 'feed' ? params.get('feedItem') || null : null;
+  if(state.view==='feed' || pendingFeedRestoreId){state.feedFocusId=pendingFeedRestoreId;state.feedMode=params.get('mode')==='following'?'following':'for-you';}
   const id = params.get('id');
   const userId = params.get('user');
   const itemId = params.get('item');
