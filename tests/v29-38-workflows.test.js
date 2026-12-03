@@ -1,6 +1,6 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert'),communications=require('../communications'),ds=require('../dealSources');
 const app=fs.readFileSync('public/app.js','utf8'),server=fs.readFileSync('server.js','utf8');
-const c={state:{view:'detail',composeEditId:'old',composePhotos:['old'],dealBuilderDraft:{address:'old'}},writeRoute(){},window:{scrollTo(){}},render(){}};vm.createContext(c);vm.runInContext(app.slice(app.indexOf('function go(')).split('\n')[0],c);
+const c={pendingFeedRestoreId:null,state:{view:'detail',composeEditId:'old',composePhotos:['old'],dealBuilderDraft:{address:'old'}},writeRoute(){},window:{scrollTo(){}},render(){}};vm.createContext(c);vm.runInContext(app.slice(app.indexOf('function go('),app.indexOf('function openListingDetail(')),c);
 c.go('compose');assert.equal(c.state.composeEditId,null);assert.equal(c.state.dealBuilderDraft,null);assert.equal(c.state.composePhotos.length,0);
 c.go('compose',{composeEditId:'edit-id'});assert.equal(c.state.composeEditId,'edit-id');c.go('feed');c.go('compose');assert.equal(c.state.composeEditId,null);
 c.go('compose',{dealBuilderDraft:{address:'explicit draft'}});assert.equal(c.state.dealBuilderDraft.address,'explicit draft');assert.equal(c.state.composeEditId,null);

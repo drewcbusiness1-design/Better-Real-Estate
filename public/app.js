@@ -201,6 +201,7 @@ function continueDealPath(intent, listingId = null, mode = 'signup') {
   go(view, extra);
 }
 
+let pendingFeedRestoreId = null;
 function applyRouteParams(params) {
   const requested = params.get('view');
   state.authDealIntent = requested === 'auth' ? dealIntent(params.get('intent')) : null;
@@ -211,7 +212,8 @@ function applyRouteParams(params) {
   if(requested==='auth'&&['login','signup'].includes(params.get('mode')))state.authMode=params.get('mode');
   state.navigationWorkspace = params.get('workspace') === 'services' || ['services','servicesdirectory'].includes(requested) ? 'services' : 'main';
   if (requested && ROUTED_VIEWS.has(requested)) state.view = requested;
-  if(state.view==='feed'){state.feedFocusId=params.get('feedItem')||null;state.feedMode=params.get('mode')==='following'?'following':'for-you';}
+  pendingFeedRestoreId = !requested || requested === 'feed' ? params.get('feedItem') || null : null;
+  if(state.view==='feed' || pendingFeedRestoreId){state.feedFocusId=pendingFeedRestoreId;state.feedMode=params.get('mode')==='following'?'following':'for-you';}
   const id = params.get('id');
   const userId = params.get('user');
   const itemId = params.get('item');
@@ -373,7 +375,10 @@ function startViewPolling(fn, ms = 5000) {
     Promise.resolve().then(fn).catch(() => {});
   }, ms);
 }
-function go(view, extra = {}, options = {}) { if(view==='auth'){state.authDealIntent=null;state.authPreviewId=null;} if(view!=='emailcenter'&&state.view==='emailcenter')state.emailRecipient=null; if(['services','servicesdirectory'].includes(view))state.navigationWorkspace='services';else if(view==='feed')state.navigationWorkspace='main'; if(view==='feedback')state.feedbackPage=state.view==='feedback'?(state.feedbackPage||'home'):state.view; if(view==='chat'&&!Object.prototype.hasOwnProperty.call(extra,'chatListingId'))state.chatListingId=null; if(view==='compose'&&!Object.prototype.hasOwnProperty.call(extra,'composeEditId')){state.composeEditId=null;state.composePhotos=[];if(!Object.prototype.hasOwnProperty.call(extra,'dealBuilderDraft'))state.dealBuilderDraft=null;} Object.assign(state, { view }, extra); writeRoute(options.replace ? 'replace' : 'push'); window.scrollTo(0, 0); render(); }
+function go(view, extra = {}, options = {}) {
+  pendingFeedRestoreId = view === 'feed' ? extra.feedFocusId || null : null;
+  if (view === 'feed') state.feedFocusId = pendingFeedRestoreId;
+  if(view==='auth'){state.authDealIntent=null;state.authPreviewId=null;} if(view!=='emailcenter'&&state.view==='emailcenter')state.emailRecipient=null; if(['services','servicesdirectory'].includes(view))state.navigationWorkspace='services';else if(view==='feed')state.navigationWorkspace='main'; if(view==='feedback')state.feedbackPage=state.view==='feedback'?(state.feedbackPage||'home'):state.view; if(view==='chat'&&!Object.prototype.hasOwnProperty.call(extra,'chatListingId'))state.chatListingId=null; if(view==='compose'&&!Object.prototype.hasOwnProperty.call(extra,'composeEditId')){state.composeEditId=null;state.composePhotos=[];if(!Object.prototype.hasOwnProperty.call(extra,'dealBuilderDraft'))state.dealBuilderDraft=null;} Object.assign(state, { view }, extra); writeRoute(options.replace ? 'replace' : 'push'); window.scrollTo(0, 0); render(); }
 function openListingDetail(listingOrId, photoIdx = 0) {
   const preview = listingOrId && typeof listingOrId === 'object' ? listingOrId : null;
   const id = String(preview?.id || listingOrId || '').trim();
@@ -1209,16 +1214,29 @@ function renderDailyFeed(wrap,packet,context){
   const stream=el('div',{class:'daily-feed-stream','aria-label':'Property feed. Scroll vertically to the next property.'});
   const slots=listings.map(listing=>el('section',{class:'daily-feed-slot','data-listing-id':listing.id},propertyCard(listing,context)));
   stream.append(...slots);wrap.appendChild(stream);
-  document.documentElement.classList.add('daily-property-feed');
   let closed=false;
-  const handle=()=>{if(closed)return;let best=null,area=0;const bottom=Math.max(1,window.innerHeight-70);
+  const handle=()=>{if(closed || !wrap.isConnected)return;let best=null,area=0;const bottom=Math.max(1,window.innerHeight-70);
+    if (window.scrollY === 0) {
+      if (state.feedFocusId) { state.feedFocusId = null; writeRoute('replace'); }
+      return;
+    }
     for(const slot of slots){const rect=slot.getBoundingClientRect(),visible=Math.max(0,Math.min(rect.bottom,bottom)-Math.max(rect.top,0));if(visible>area){area=visible;best=slot;}}
     if(best&&state.feedFocusId!==best.dataset.listingId){state.feedFocusId=best.dataset.listingId;if(state.view==='feed')writeRoute('replace');}
   };
-  const restored=slots.find(slot=>slot.dataset.listingId===state.feedFocusId);
-  window.addEventListener('scroll',handle,{passive:true});window.addEventListener('resize',handle,{passive:true});
-  dailyFeedCleanup=()=>{closed=true;window.removeEventListener('scroll',handle);window.removeEventListener('resize',handle);document.documentElement.classList.remove('daily-property-feed');};
-  requestAnimationFrame(()=>{if(closed)return;if(restored)restored.scrollIntoView({block:'start',behavior:'auto'});handle();});
+  requestAnimationFrame(() => {
+    if (!wrap.isConnected) return;
+    const restored = slots.find(slot => slot.dataset.listingId === pendingFeedRestoreId);
+    pendingFeedRestoreId = null;
+    window.addEventListener('scroll', handle, {passive:true});
+    window.addEventListener('resize', handle, {passive:true});
+    dailyFeedCleanup = () => {
+      closed = true;
+      window.removeEventListener('scroll', handle);
+      window.removeEventListener('resize', handle);
+    };
+    if (restored) restored.scrollIntoView({block:'start',behavior:'auto'});
+    handle();
+  });
   return wrap;
 }
 
@@ -1287,7 +1305,7 @@ async function renderFeed(context = liveUIContext()) {
   const vb = context.demo ? null : verifyBanner(); if (vb) wrap.appendChild(vb);
   const tb = context.demo ? null : trialBar(); if (tb) wrap.appendChild(tb);
   wrap.appendChild(el('div', { class: 'feedhead' }, [
-    el('div',{class:'feedmode'},[el('button',{class:state.feedMode==='for-you'?'active':'',onclick:()=>{state.feedMode='for-you';if(!context.demo){state.feedFocusId=null;writeRoute('replace');}render();}},'For You'),el('button',{class:state.feedMode==='following'?'active':'',onclick:()=>{state.feedMode='following';if(!context.demo){state.feedFocusId=null;writeRoute('replace');}render();}},'Following')]),
+    el('div',{class:'feedmode'},[el('button',{class:state.feedMode==='for-you'?'active':'',onclick:()=>{state.feedMode='for-you';if(!context.demo){pendingFeedRestoreId=null;state.feedFocusId=null;writeRoute('replace');}render();}},'For You'),el('button',{class:state.feedMode==='following'?'active':'',onclick:()=>{state.feedMode='following';if(!context.demo){pendingFeedRestoreId=null;state.feedFocusId=null;writeRoute('replace');}render();}},'Following')]),
     el('div', {class:'feedtools'}, [el('button', { class: 'filterbtn', onclick: () => go('search') }, 'Search'),el('button', { class: 'filterbtn', onclick: () => go('saved') }, 'Liked'),el('button', { class: 'filterbtn', onclick: () => go('savedsearches') }, 'Deal alerts')])
   ]));
   const packet=await api('GET', '/api/feed?mode='+encodeURIComponent(state.feedMode));
@@ -1586,7 +1604,7 @@ async function renderDetail(context = liveUIContext()) {
   state.access = d.access || state.access;
   const wrap = el('div', { class: 'detail' });
   if (listing.openToJV) wrap.appendChild(el('div', { class:'jvbanner' }, [el('b', {}, 'Open to JV'), el('span', {}, 'The deal owner is open to joint-venture conversations.') ]));
-  wrap.appendChild(el('button', { class: 'backbtn', onclick: () => go('feed') }, '← Back to feed'));
+  wrap.appendChild(el('button', { class: 'backbtn', onclick: () => go('feed', {feedFocusId: state.feedFocusId}) }, '← Back to feed'));
 
   const gal = el('div', { class: 'gallery' });
   const main = el('div', { class: 'main' });
