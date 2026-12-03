@@ -139,9 +139,8 @@ textarea{resize:vertical;min-height:80px;line-height:1.55;}
 .feedwrap{max-width:540px;margin:0 auto;padding:20px 16px 34px;}
 .daily-browsing-summary{display:flex;flex-direction:column;gap:5px;margin:0 0 14px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface);font-size:13px}
 .daily-browsing-summary span{font-size:12px;color:var(--ink-soft);line-height:1.45}
-.daily-property-feed{scroll-snap-type:y proximity}
 .daily-feed-stream{position:relative;height:auto;overflow:visible;border:0;background:transparent}
-.daily-feed-slot{min-height:calc(100dvh - 190px);scroll-snap-align:start;scroll-margin-top:150px;display:block;overflow-wrap:anywhere;margin-bottom:18px;border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.daily-feed-slot{min-height:calc(100dvh - 190px);scroll-margin-top:150px;display:block;overflow-wrap:anywhere;margin-bottom:18px;border:1px solid var(--line);border-radius:16px;overflow:hidden}
 .daily-feed-slot .pcard{margin:0;border:0;border-radius:0;box-shadow:none;animation:none;transform:none}
 .daily-feed-slot .pcard .imgwrap{width:100%;min-width:0;height:auto;aspect-ratio:4/3}
 .daily-feed-slot .pcard .actions{flex-wrap:wrap}
@@ -1715,7 +1714,6 @@ button.homecap-row:hover{background:var(--surface-2)}button.homecap-row:focus-vi
 .supplier-review-heading,.supplier-result-pager{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}.supplier-review-heading>.t{min-width:0;overflow-wrap:anywhere}
 
 @media(min-width:621px){.daily-feed-slot{scroll-margin-top:100px}}
-@media(prefers-reduced-motion:reduce){.daily-property-feed{scroll-snap-type:none}}
 
 /* Public deal paths and listings previews */
 .home-paths > a { display: inline-flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; }
