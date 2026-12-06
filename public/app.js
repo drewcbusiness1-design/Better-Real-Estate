@@ -3392,7 +3392,7 @@ function tutorialStepsFor(tier=tutorialTier()){
  {view:'affiliate',selector:'.affiliate-tools',min:0,release:66,title:'Your affiliate workbench',copy:'Use call scripts and copyable messages, share your approved tracked link or QR code, and keep a private prospect list with stages and follow-up dates. Prospect stages are self-reported; commissions come only from actual eligible paid memberships. Affiliate-only accounts do not use a First 50 Founder slot.'},
  {view:'settings',selector:'#app .page',min:0,release:66,title:'Your account emails',copy:'New signups have product emails enabled under Terms. Turn them off in Settings or unsubscribe from a marketing email. Email-confirmation reminders stop when you verify.'},
  {view:'affiliate',selector:'.affiliate-center',min:0,release:65,title:'Marketing and affiliate accounts',copy:'Choose Marketing / Affiliate only at signup to keep your account separate from the real estate Network. Affiliate access still requires approval. Open Affiliate in the footer beside FAQ and Contact.'},
- {view:'admin',selector:'.admin-activity',min:4,release:29,title:'Admin activity & user analytics',copy:'See who is active now, unique users over preset or custom periods, market activity, funnel signals and inspect individual accounts. Ordinary members never see this step.'},
+ {view:'admin',selector:'.admin-activity',min:4,release:29,title:'Admin activity & user analytics',copy:'See who is active, then open Member segments for email under Activity and growth to review groups and prepare a draft for eligible members.'},
  {view:'admin',selector:'.demo-account-card',min:4,release:37,title:'Demo accounts',copy:'Create controlled demo accounts for presentations and testing. Demo accounts never consume First 50 Founder places, never count in growth analytics, and cannot generate real billing, referral rewards, affiliate commissions or payouts.'},
  {view:'admin',selector:'.demo-preview-card',min:4,release:38,title:'Preview experiences',copy:'Use a demo account to safely replay Founder welcome, onboarding, and What’s New experiences without consuming Founder places, issuing access, changing analytics, or creating money.'},
  {view:'admin',selector:'.user-inspector',min:4,release:39,title:'Demo account controls',copy:'Demo rows now keep every action visible: enter the demo, reset its password or state, convert it to a real account, or permanently delete it with confirmation.'},
@@ -5120,6 +5120,77 @@ async function renderLeaderboard() {
 }
 
 /* ================= ADMIN: EMAIL CENTER ================= */
+function adminMemberSegmentsPanel() {
+  const panel = el('details', {class:'member-segments'});
+  panel.append(el('summary', {}, 'Member segments for email'));
+  const host = el('div', {class:'member-segments-body'});
+  const load = async () => {
+    host.replaceChildren(el('p', {role:'status'}, 'Loading member segments…'));
+    try {
+      const {metrics, segments} = await api('GET', '/api/admin/member-segments');
+      const choices = el('select', {'aria-label':'Member segment'}, segments.map(segment =>
+        el('option', {value:segment.id}, `${segment.label} (${segment.count})`)
+      ));
+      const roster = el('div', {class:'member-segment-roster'});
+      const drawRoster = () => {
+        const segment = segments.find(group => group.id === choices.value);
+        const recipients = segment.members.filter(member => member.eligible);
+        const preview = el('details', {}, [el('summary', {}, 'Review members and reasons')]);
+        preview.append(el('ul', {class:'member-segment-members'}, segment.members.map(member => el('li', {}, [
+          el('b', {}, member.name),
+          el('span', {}, member.reason + (member.eligible ? '' : ' Excluded from this email audience.'))
+        ]))));
+        const batches = el('select', {'aria-label':'Recipient batch'}, Array.from({length:Math.ceil(recipients.length/200)}, (_,i) =>
+          el('option', {value:i}, `Recipients ${i*200+1}–${Math.min((i+1)*200,recipients.length)}`)
+        ));
+        const openDraft = el('button', {
+          type:'button',
+          class:'btn-primary',
+          disabled: recipients.length ? null : 'disabled',
+          onclick: () => {
+            const start = Number(batches.value)*200;
+            go('emailcenter', {emailRecipient:recipients.slice(start,start+200)});
+          }
+        }, 'Prepare email');
+        roster.replaceChildren(
+          el('p', {class:'hint'}, `${segment.eligible} eligible for email out of ${segment.count} members in this group.`),
+          ...(segment.count ? [preview] : []),
+          ...(recipients.length > 200 ? [batches] : []),
+          openDraft
+        );
+      };
+      choices.onchange = drawRoster;
+      const chart = el('section', {'aria-label':'Member segment counts'}, [
+        el('h4', {}, 'Member segments'),
+        ...segments.map(segment => el('div', {class:'member-segment-bar'}, [
+          el('span', {}, segment.label),
+          el('meter', {'aria-label':segment.label,min:0,max:Math.max(1,metrics.members),value:segment.count}, String(segment.count)),
+          el('strong', {}, String(segment.count))
+        ]))
+      ]);
+      host.replaceChildren(
+        el('p', {class:'hint'}, 'Current member snapshot. The activity date filters above apply to growth charts only.'),
+        el('div', {class:'statgrid'}, [
+          stat(metrics.newSignups,'Joined in 7 days'),
+          stat(metrics.firstAction,'First action recorded'),
+          stat(metrics.emailEligible,'Email eligible'),
+          stat(metrics.unverified,'Email unconfirmed')
+        ]),
+        chart,
+        choices,
+        roster,
+        el('p', {class:'hint'}, 'App sign-in is unknown because the activity records do not identify the device. Earlier permanent listing removals and off-platform inquiries may be missing.')
+      );
+      drawRoster();
+    } catch (error) {
+      host.replaceChildren(el('p',{class:'errmsg'},error.message),el('button',{type:'button',class:'btn-ghost',onclick:load},'Retry member segments'));
+    }
+  };
+  panel.addEventListener('toggle', () => { if (panel.open) load(); });
+  panel.append(host);
+  return panel;
+}
+
 async function renderEmailCenter() {
   const wrap = el('div', { class: 'page' });
   wrap.appendChild(el('button', { class: 'backbtn', onclick: () => go('me') }, '← Back'));
@@ -5163,7 +5234,8 @@ async function renderEmailCenter() {
 
   wrap.appendChild(el('div', { class: 'sectiontitle' }, 'Compose broadcast'));
   const box = el('div', { class: 'card', style: 'padding:16px' });
-  const inspectorRecipient=state.emailRecipient||null;
+  const preselected = Array.isArray(state.emailRecipient) ? state.emailRecipient :
+    state.emailRecipient ? [state.emailRecipient] : [];
   const audience = el('select', {'aria-label':'Email audience'}, [
     ['all','All opted-in users'],['selected','Select individual people'],['buyers','Buyers'],['sellers','Sellers / wholesalers'],['teams','Wholesale Team members']
   ].map(([v,l]) => el('option', { value:v }, l)));
@@ -5181,7 +5253,11 @@ async function renderEmailCenter() {
   const searchRecipients=async()=>{const token=++searchRequest;recipientRows.textContent='Loading people…';try{const r=await api('GET','/api/admin/email-center/recipients?q='+encodeURIComponent(recipientSearch.value.trim()));if(token!==searchRequest||!recipientPicker.isConnected)return;recipientRows.innerHTML='';(r.users||[]).forEach(person=>{const check=el('input',{type:'checkbox','aria-label':`Select ${person.email}`,disabled:person.eligible?null:'disabled'});check.checked=selectedPeople.has(person.id);check.onchange=()=>{if(check.checked){if(selectedPeople.size>=200){check.checked=false;audienceSt.textContent='Select up to 200 people per email.';return;}selectedPeople.set(person.id,person);}else selectedPeople.delete(person.id);drawSelected();previewAudience();};recipientRows.appendChild(el('label',{class:'email-recipient-row'},[check,el('span',{},[el('b',{},person.name||person.username||'Member'),el('small',{},person.email),!person.eligible?el('small',{class:'hint'},person.reason):null].filter(Boolean))]));});if(!(r.users||[]).length)recipientRows.appendChild(el('div',{class:'hint'},'No matching people.'));if(r.hasMore)recipientRows.appendChild(el('div',{class:'hint'},'Showing the first 50 matches. Refine your search to find someone.'));}catch(e){if(token===searchRequest)recipientRows.textContent=e.message;}};
   recipientSearch.oninput=()=>{clearTimeout(searchTimer);searchRequest++;searchTimer=setTimeout(()=>{if(recipientPicker.isConnected&&audience.value==='selected')searchRecipients();},300);};
   audience.onchange=()=>{recipientPicker.hidden=audience.value!=='selected';market.disabled=audience.value==='selected';searchRequest++;if(audience.value==='selected'){drawSelected();searchRecipients();}previewAudience();};market.onchange=previewAudience;
-  if(inspectorRecipient){audience.value='selected';recipientPicker.hidden=false;market.disabled=true;selectedPeople.set(inspectorRecipient.id,inspectorRecipient);drawSelected();previewAudience();}
+  if (preselected.length) {
+    for (const person of preselected.slice(0,200)) selectedPeople.set(person.id,person);
+    audience.value = 'selected';
+    audience.onchange();
+  }
   const subject = el('input', { placeholder: 'Subject line' });
   const headline = el('input', { placeholder: 'Email headline' });
   const body = el('textarea', { placeholder: 'Write the announcement…', style:'min-height:180px' });
@@ -5642,7 +5718,7 @@ async function renderAdmin() {
   const growthHost=el('div'),growthToggle=el('button',{class:'btn-ghost growth-toggle','aria-expanded':'false'},'View growth charts');
   const loadActivity=async()=>{const request=++activityRequest;if(activityPreset==='custom'&&(!customStart.value||!customEnd.value||new Date(customStart.value)>new Date(customEnd.value))){toast('Choose a start date before the end date.','err');return;}let url='/api/admin/activity?preset='+activityPreset+(showGrowth?'&charts=1':'');if(activityPreset==='custom')url+=`&start=${encodeURIComponent(customStart.value)}&end=${encodeURIComponent(customEnd.value)}&startTime=${encodeURIComponent(customStartTime.value)}&endTime=${encodeURIComponent(customEndTime.value)}&timezone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone||'America/New_York')}`;const d=await api('GET',url);if(request!==activityRequest)return;growthHost.replaceChildren();if(showGrowth&&d.growth)growthHost.appendChild(renderGrowthCharts(d.growth));activityHost.innerHTML='';if(d.historyNote)activityHost.appendChild(el('p',{class:'sub'},d.historyNote));activityHost.appendChild(el('div',{class:'statgrid'},[stat(d.metrics.activeNow,'Active now'),stat(d.metrics.uniqueActive,'Unique active'),stat(d.metrics.returning,'Returning'),stat(d.metrics.signups,'New signups'),stat(d.metrics.listings,'Listings'),stat(d.metrics.messages,'Messages'),stat(d.metrics.dealBuilderRuns,'Deal analyses'),stat(d.metrics.profilesCompleted,'Profiles set up'),stat(d.metrics.engaged,'Engaged users'),stat(d.metrics.paid,'Paid access')]));if(d.activeNow.length){activityHost.appendChild(el('div',{class:'admin-active-list'},[el('b',{},'On the site now'),...d.activeNow.map(u=>el('div',{class:'admin-active-user'},[el('span',{},u.name),el('small',{},[u.plan,...(u.markets||[])].filter(Boolean).join(' · '))]))]));}if(d.markets.length)activityHost.appendChild(el('div',{class:'market-mini'},d.markets.map(m=>el('span',{},`${m.state} · ${m.count}`))));if(d.plans)activityHost.appendChild(el('div',{class:'market-mini'},Object.entries(d.plans).map(([p,n])=>el('span',{},`${p} · ${n}`))));};
   [['24h','24 hours'],['7d','1 week'],['30d','1 month'],['all','All time'],['custom','Custom']].forEach(([v,l])=>activityControls.appendChild(el('button',{class:v==='24h'?'active':'',onclick:async e=>{activityPreset=v;[...activityControls.querySelectorAll('button')].forEach(b=>b.classList.remove('active'));e.currentTarget.classList.add('active');customStart.style.display=customEnd.style.display=customStartTime.style.display=customEndTime.style.display=v==='custom'?'block':'none';if(v!=='custom'||(customStart.value&&customEnd.value))await loadActivity();}},l)));
-  customStart.style.display=customEnd.style.display=customStartTime.style.display=customEndTime.style.display='none';customStart.onchange=customEnd.onchange=()=>{if(customStart.value&&customEnd.value)loadActivity();};activityControls.append(customStart,customEnd,customStartTime,customEndTime);growthToggle.onclick=()=>withButtonBusy(growthToggle,async()=>{showGrowth=!showGrowth;growthToggle.textContent=showGrowth?'Hide growth charts':'View growth charts';growthToggle.setAttribute('aria-expanded',String(showGrowth));try{await loadActivity();}catch(e){toast(e.message,'err');}});activityCard.append(activityControls,activityHost,growthToggle,growthHost);wrap.appendChild(activityCard);wrap.appendChild(await advancedChartsPanel());loadActivity().catch(e=>activityHost.replaceChildren(el('p',{class:'errmsg'},e.message),serviceAction('Retry activity',loadActivity)));
+  customStart.style.display=customEnd.style.display=customStartTime.style.display=customEndTime.style.display='none';customStart.onchange=customEnd.onchange=()=>{if(customStart.value&&customEnd.value)loadActivity();};activityControls.append(customStart,customEnd,customStartTime,customEndTime);growthToggle.onclick=()=>withButtonBusy(growthToggle,async()=>{showGrowth=!showGrowth;growthToggle.textContent=showGrowth?'Hide growth charts':'View growth charts';growthToggle.setAttribute('aria-expanded',String(showGrowth));try{await loadActivity();}catch(e){toast(e.message,'err');}});activityCard.append(activityControls,activityHost,growthToggle,growthHost,adminMemberSegmentsPanel());wrap.appendChild(activityCard);wrap.appendChild(await advancedChartsPanel());loadActivity().catch(e=>activityHost.replaceChildren(el('p',{class:'errmsg'},e.message),serviceAction('Retry activity',loadActivity)));
   wrap.appendChild(el('div',{class:'sectiontitle'},'Demo accounts'));
   const demoCard=el('div',{class:'card demo-account-card'});
   const demoHead=el('div',{class:'demo-account-head'},[el('div',{},[el('div',{class:'dispoeyebrow'},'CONTROLLED TESTING'),el('h3',{},'Create demo account'),el('p',{class:'sub'},'Create a safe account for testing Better Real Estate. Demo activity never consumes Founder places, changes growth analytics, or creates real billing, referral rewards, affiliate commissions or payouts.')]),el('span',{class:'demo-admin-badge'},'DEMO')]);

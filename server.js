@@ -12,6 +12,7 @@ const {isAffiliateOnlyUser} = require('./affiliateAccounts');
 const affiliateContent=require('./affiliateContent');
 const saveAffiliateContent=affiliateContent.writer(require('./store'));
 const {growth:activityGrowth}=require('./activityGrowth');
+const {memberSegments} = require('./memberSegments');
 const affiliateLeaderboard=require('./affiliateLeaderboard');
 const affiliateRecorder=affiliateLeaderboard.createRecorder(require('./store'));
 const campaignTracking=require('./campaignTracking');
@@ -2470,6 +2471,11 @@ app.delete('/api/listings/:id', requireAuth, async (req, res) => {
   req.db.buyerResponses=(req.db.buyerResponses||[]).filter(x=>x.listingId!==req.params.id);
   req.db.dealIntroductions=(req.db.dealIntroductions||[]).filter(x=>x.listingId!==req.params.id);
   req.db.dealNotifications=(req.db.dealNotifications||[]).filter(x=>x.listingId!==req.params.id);
+  const listing = req.db.listings[i];
+  const owner = req.db.users.find(user => user.id === listing.ownerId);
+  if (owner && !listing.demo && !listing.sold && !listing.soldAt && listing.availabilityStatus !== 'sold') {
+    owner.lastRemovedListingAt = new Date().toISOString();
+  }
   req.db.listings.splice(i, 1); await saveDB(req.db); res.json({ ok: true });
 });
 
@@ -2699,6 +2705,10 @@ app.get('/api/admin/activity', requireAuth, requireAdmin, async (req,res)=>{
   const marketCounts={}; for(const u of activeUsers) for(const m of (u.markets||[])) marketCounts[m]=(marketCounts[m]||0)+1;
   if(start>end)return res.status(400).json({error:'Start must be before end.'});
   res.json({growth:req.query.charts==='1'?activityGrowth(req.db,start,end,isDemoUser,now):undefined,preset,historyNote:preset==='all'?'All available recorded activity. Older event detail may have been pruned; users with recorded activity remain included through their last activity.':null,start:new Date(start).toISOString(),end:new Date(end).toISOString(),activeNow,activeUsers,metrics:{activeNow:activeNow.length,uniqueActive:activeUsers.length,returning:activeUsers.filter(u=>new Date(u.createdAt||0).getTime()<start).length,signups:signups.length,profilesCompleted:req.db.users.filter(u=>!isDemoUser(u)&&(u.bio||u.avatarUrl||(u.investmentMarkets||[]).length)).length,engaged:req.db.users.filter(u=>!isDemoUser(u)&&(req.db.listings.some(l=>l.ownerId===u.id)||req.db.messages.some(m=>m.fromUserId===u.id)||req.db.saves.some(x=>x.userId===u.id))).length,paid:req.db.users.filter(u=>!isDemoUser(u)&&(isPro(u)||isPlatinum(u)||isWholesale(u))).length,listings:listings.length,messages:messages.length,dealBuilderRuns:analyses.length},plans:req.db.users.filter(u=>!isDemoUser(u)).reduce((o,u)=>{const p=actualPlanLabel(u);o[p]=(o[p]||0)+1;return o;},{}),markets:Object.entries(marketCounts).sort((a,b)=>b[1]-a[1]).slice(0,12).map(([state,count])=>({state,count}))});
+});
+app.get('/api/admin/member-segments', requireAuth, requireAdmin, (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json(memberSegments(req.db, communications.eligibleBroadcastUsers(req.db)));
 });
 app.get('/api/admin/user-inspector', requireAuth, requireAdmin, async (req,res)=>{
  const q=String(req.query.q||'').trim().toLowerCase().slice(0,200),accountType=String(req.query.accountType||'all');
