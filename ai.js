@@ -202,4 +202,27 @@ async function generateAddressDealAnalysis(address, evidence = null) {
   return parsed;
 }
 
-module.exports = { configured, model, generateListingCopy, generateDealImport, generateAddressDealAnalysis, _extractOutputText: extractOutputText, _safeImageUrl: safeImageUrl };
+async function generateMorningOutreach(groups) {
+  if (!configured()) throw new Error('Outreach AI is not configured.');
+  const properties = Object.fromEntries(['key','subject','headline','body'].map(key => [key,{type:'string'}]));
+  properties.key.enum = groups.map(group => group.key);
+  const schema = {type:'object',additionalProperties:false,required:['drafts'],properties:{
+    drafts:{type:'array',items:{type:'object',additionalProperties:false,properties,required:Object.keys(properties)}}
+  }};
+  const response = await fetch('https://api.openai.com/v1/responses', {
+    method:'POST', headers:{Authorization:`Bearer ${OPENAI_API_KEY}`,'Content-Type':'application/json'},
+    signal:AbortSignal.timeout(12000),
+    body:JSON.stringify({
+      model:OPENAI_MODEL, store:false, max_output_tokens:2200,
+      instructions:'Draft one concise plain text Better Real Estate member email per requested key. Write in Andrew Cox’s voice. Start the body with Hi, and keep it under 115 words. Use one concrete action. Do not include links, a signature, emoji, dashes, member details, invented metrics, or earnings or closing promises. Do not assume any recipient owns an iPhone or closed a deal. The draft is for admin review.',
+      input:JSON.stringify(groups),
+      text:{format:{type:'json_schema',name:'morning_outreach_drafts',strict:true,schema}}
+    })
+  });
+  if (!response.ok) throw new Error(`Outreach AI request failed (${response.status}).`);
+  const {drafts}=JSON.parse(extractOutputText(await response.json()));
+  if (drafts.length !== groups.length || new Set(drafts.map(draft=>draft.key)).size !== groups.length) throw new Error('Incomplete outreach draft set.');
+  return drafts;
+}
+
+module.exports = { configured, model, generateListingCopy, generateMorningOutreach, generateDealImport, generateAddressDealAnalysis, _extractOutputText: extractOutputText, _safeImageUrl: safeImageUrl };

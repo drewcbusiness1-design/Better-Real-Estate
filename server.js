@@ -13,6 +13,7 @@ const affiliateContent=require('./affiliateContent');
 const saveAffiliateContent=affiliateContent.writer(require('./store'));
 const {growth:activityGrowth}=require('./activityGrowth');
 const {memberSegments} = require('./memberSegments');
+const morningOutreach = require('./morningOutreach');
 const affiliateLeaderboard=require('./affiliateLeaderboard');
 const affiliateRecorder=affiliateLeaderboard.createRecorder(require('./store'));
 const campaignTracking=require('./campaignTracking');
@@ -4082,7 +4083,7 @@ app.get('/api/admin/email-center', requireAuth, requireAdmin, async (req, res) =
     marketingOptIn: req.db.users.filter(u => u.role !== 'admin' && u.emailVerified && u.marketingOptIn === true && !u.marketingUnsubscribedAt).length,
     verificationPending: req.db.users.filter(u => u.role !== 'admin' && !u.emailVerified).length
   };
-  const broadcasts = (req.db.emailBroadcasts || []).slice().sort((a,b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0)).slice(0, 30)
+  const broadcasts = (req.db.emailBroadcasts || []).filter(row => !String(row.status).startsWith('morning_')).sort((a,b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0)).slice(0, 30)
     .map(b => ({ id:b.id, subject:b.subject, sender:b.sender||'notifications', audience:b.audience, status:b.status, scheduledAt:b.scheduledAt, createdAt:b.createdAt, sentCount:Number(b.sentCount||0), failedCount:Number(b.failedCount||0), finishedAt:b.finishedAt || null }));
   const verificationFailures = req.db.users.filter(u => u.role !== 'admin' && u.verificationEmailLastStatus === 'failed').sort((a,b) => new Date(b.verificationEmailLastAttemptAt || 0) - new Date(a.verificationEmailLastAttemptAt || 0)).slice(0, 10).map(u => ({ email:u.email, at:u.verificationEmailLastAttemptAt || null, error:u.verificationEmailLastError || 'Delivery failed' }));
   res.json({
@@ -4091,6 +4092,8 @@ app.get('/api/admin/email-center', requireAuth, requireAdmin, async (req, res) =
     counts,
     broadcasts,
     verificationFailures,
+    morningDrafts: morningOutreach.pending(req.db),
+    morningOutreachEnabled: req.user.settings?.morningOutreachEnabled !== false,
     signupAlertsEnabled: req.user.settings?.notifyOnNewSignup !== false
   });
 });
@@ -4139,6 +4142,30 @@ app.post('/api/admin/email-center/broadcast-test', requireAuth, requireAdmin, as
     });
     res.json({ ok: true });
   } catch (e) { res.status(502).json({ error: e.message }); }
+});
+
+app.post('/api/admin/email-center/morning-drafts/generate', requireAuth, requireAdmin, async (req, res) => {
+  try { res.json(await morningOutreach.run(new Date(),{manual:true})); }
+  catch (error) {
+    console.error('[morning-outreach]',error.message);
+    res.status(502).json({error:'The draft set or the admin alert could not be completed. Refresh Email Center to check for saved drafts.'});
+  }
+});
+app.patch('/api/admin/email-center/morning-outreach-settings', requireAuth, requireAdmin, async (req, res) => {
+  if (typeof req.body?.enabled !== 'boolean') return res.status(400).json({error:'Choose whether to enable morning outreach drafts.'});
+  req.user.settings = {...req.user.settings,morningOutreachEnabled:req.body.enabled};
+  await saveDB(req.db);
+  res.json({enabled:req.body.enabled});
+});
+
+app.patch('/api/admin/email-center/morning-drafts/:id', requireAuth, requireAdmin, async (req, res) => {
+  const {decision, revision} = req.body || {};
+  if (!['save','approve','decline'].includes(decision) || !Number.isInteger(revision)) return res.status(400).json({error:'Choose a valid draft action.'});
+  if (decision === 'approve' && !marketing.configured()) return res.status(400).json({error:'Broadcast email is unavailable. Check Email Center mail health.'});
+  try {
+    const draft = await morningOutreach.decide(req.db,req.params.id,revision,decision,req.user.id,req.body);
+    res.json({id:draft.id,status:draft.status,revision:draft.revision});
+  } catch (error) { res.status(error.status || 400).json({error:error.message}); }
 });
 
 app.post('/api/admin/email-center/broadcasts', requireAuth, requireAdmin, async (req, res) => {
