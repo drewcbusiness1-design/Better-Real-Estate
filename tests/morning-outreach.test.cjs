@@ -51,6 +51,10 @@ const now = new Date();
     assert.equal(getDB().emailBroadcasts.filter(row=>row.status==='queued').length,1);
   }
   assert(outreach.pending(getDB()).some(d=>d.id===three.id));
+  ai.generateMorningOutreach = async () => { throw new Error('fixture AI unavailable'); };
+  await outreach.run(new Date(now.getTime()+86400000),{manual:true});
+  assert(outreach.pending(getDB()).some(d=>d.segment.includes('Standard copy')));
+  assert.equal(alerts,2);
   const server=app.listen(0,'127.0.0.1');
   await new Promise(resolve=>server.once('listening',resolve));
   try {

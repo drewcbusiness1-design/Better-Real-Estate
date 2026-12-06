@@ -13,6 +13,29 @@ const audiences = {
   property: 'Ask how their listing went and offer help reviewing it. Do not assume the listing failed or is still available.'
 };
 
+const standardCopy = {
+  unstarted: {
+    subject:'One way to get started on Better',
+    headline:'Put your Better account to work',
+    body:'Hi,\n\nIf you’re buying, add what you’re looking for so people know what kinds of properties to bring you. If you’re wholesaling, look at Buyers Looking before sharing your next property. Just getting started? Try the first lesson of the free wholesaling course.\n\nReply and tell me what you’re working on if you’d like a hand getting started.'
+  },
+  active: {
+    subject:'Keep Better handy on your iPhone',
+    headline:'Bring your real estate network with you',
+    body:'Hi,\n\nIf you use an iPhone, you can browse properties and keep up with conversations in the Better app. Sign in with the account you already use. If you know someone you’d like to work with on Better, feel free to pass this along.'
+  },
+  dormant: {
+    subject:'What would bring you back to Better?',
+    headline:'Pick up where you left off',
+    body:'Hi,\n\nIf you have a deal you’re evaluating, open Better and bring one thing you want to move forward. You can update what you’re buying or pick up an existing conversation. If there’s something that made Better hard to use, I’d like to hear about it.'
+  },
+  property: {
+    subject:'How did your property post go?',
+    headline:'Let’s check in on your listing',
+    body:'Hi,\n\nI wanted to see how your property post went. Did you hear from anyone useful? If there’s something you wish had worked differently, reply and let me know. If the property is still available, I’m happy to look at what you were hoping to get from the post.'
+  }
+};
+
 function easternTime(now) {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone:'America/New_York', year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', hourCycle:'h23'
@@ -62,7 +85,7 @@ function pending(db) {
   const users = new Map((db.users || []).map(user => [user.id,user]));
   return reviewRows(db).sort((a,b) => b.createdAt.localeCompare(a.createdAt)).map(row => ({
     id:row.id, revision:row.revision, subject:row.subject, headline:row.headline, body:row.body,
-    ctaLabel:row.ctaLabel, ctaUrl:row.ctaUrl, segment:row.segment, createdAt:row.createdAt,
+    ctaLabel:row.ctaLabel, ctaUrl:row.ctaUrl, segment:row.segment+(row.source==='standard'?' · Standard copy':''), createdAt:row.createdAt,
     recipients:communications.eligibleBroadcastUsers(db,row.audience).map(({id}) => {
       const {name,username,email} = users.get(id);
       return {id,name,username,email};
@@ -90,7 +113,6 @@ async function decide(db, id, revision, decision, adminId, input) {
 async function run(now = new Date(), {manual=false} = {}) {
   const {day,hour} = easternTime(now);
   if (!manual && hour !== '08') return {skipped:true};
-  if (!ai.configured()) return {skipped:true,reason:'AI is not configured.'};
   const db = await store.loadDB();
   const admins = (db.users || []).filter(user => user.role==='admin' && !user.demo && policy.isAdminEmail(user.email) && (manual || user.settings?.morningOutreachEnabled !== false));
   if (!admins.length) return {skipped:true};
@@ -101,7 +123,7 @@ async function run(now = new Date(), {manual=false} = {}) {
     if (!(await insert(job))) return {skipped:true};
   } else if (job.status === 'morning_alerted' || job.status === 'morning_empty') return {skipped:true};
   else if (job.status !== 'morning_generated') {
-    if (now.getTime()-Date.parse(job.attemptedAt || job.createdAt) < 10*60000) return {skipped:true};
+    if (now.getTime()-Date.parse(job.attemptedAt || job.createdAt) < 2*60000) return {skipped:true};
     const claimed = {...job, revision:job.revision+1, status:'morning_generating', attemptedAt:now.toISOString()};
     if (!(await replace(claimed,job))) return {skipped:true};
     job = claimed;
@@ -118,16 +140,23 @@ async function run(now = new Date(), {manual=false} = {}) {
       await replace({...job,status:'morning_empty',revision:job.revision+1},job);
       return {generated:0};
     }
-    const copy = await ai.generateMorningOutreach(groups.map(group => ({key:group.id,goal:audiences[group.id]})));
-    for (const group of groups) {
-      const text = copy.find(value => value.key === group.id);
-      if (!text?.subject || !text.headline || !text.body) throw new Error('Missing outreach copy for '+group.id);
+    let copy, source = 'ai';
+    try {
+      copy = await ai.generateMorningOutreach(groups.map(group => ({key:group.id,goal:audiences[group.id]})));
+      for (const group of groups) {
+        const text = copy.find(value => value.key === group.id);
+        if (!text?.subject || !text.headline || !text.body) throw new Error('Missing outreach copy for '+group.id);
+      }
+    } catch (error) {
+      console.warn('[morning-outreach-copy]',error.message);
+      source = 'standard';
+      copy = groups.map(group => ({key:group.id,...standardCopy[group.id]}));
     }
     for (const group of groups) {
       const text = copy.find(value => value.key === group.id);
       const app = group.id === 'active';
       await insert({
-        id:id+'-'+group.id, revision:0, status:'morning_review', segment:group.label, createdAt:now.toISOString(),
+        id:id+'-'+group.id, revision:0, status:'morning_review', segment:group.label, source, createdAt:now.toISOString(),
         subject:text.subject.slice(0,140), headline:text.headline.slice(0,160),
         body:text.body.slice(0,1800)+'\n\nAndrew Cox\nFounder, Better Real Estate',
         ctaLabel:app?'Download for iPhone':'Open Better Real Estate',
