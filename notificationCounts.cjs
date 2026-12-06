@@ -14,7 +14,9 @@ function summaryFor(db,user,dependencies={}) {
   const affiliate=admin?(db.affiliateApplications||[]).filter(a=>a.status==='pending').length:0;
   const reports=admin?(db.reports||[]).filter(r=>r.status==='open').length:0;
   const adminAlerts=admin?((db.campaignOutreach||[]).find(g=>g.id==='global')?.alerts||[]).filter(a=>a.userId===user.id&&!a.read).length:0;
+  const emailcenter=admin?(db.emailBroadcasts||[]).filter(draft=>draft.status==='morning_review').length:0;
   const destinations={messages,network,savedsearches,affiliate,reports,admin:adminAlerts};
+  if(emailcenter) destinations.emailcenter=emailcenter;
   const profile=Object.values(destinations).reduce((n,x)=>n+Number(x||0),0);
   return {total:profile,profile,destinations};
 }

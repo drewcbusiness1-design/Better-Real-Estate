@@ -3392,7 +3392,7 @@ function tutorialStepsFor(tier=tutorialTier()){
  {view:'affiliate',selector:'.affiliate-tools',min:0,release:66,title:'Your affiliate workbench',copy:'Use call scripts and copyable messages, share your approved tracked link or QR code, and keep a private prospect list with stages and follow-up dates. Prospect stages are self-reported; commissions come only from actual eligible paid memberships. Affiliate-only accounts do not use a First 50 Founder slot.'},
  {view:'settings',selector:'#app .page',min:0,release:66,title:'Your account emails',copy:'New signups have product emails enabled under Terms. Turn them off in Settings or unsubscribe from a marketing email. Email-confirmation reminders stop when you verify.'},
  {view:'affiliate',selector:'.affiliate-center',min:0,release:65,title:'Marketing and affiliate accounts',copy:'Choose Marketing / Affiliate only at signup to keep your account separate from the real estate Network. Affiliate access still requires approval. Open Affiliate in the footer beside FAQ and Contact.'},
- {view:'admin',selector:'.admin-activity',min:4,release:29,title:'Admin activity & user analytics',copy:'See who is active, then open Member segments for email under Activity and growth to review groups and prepare a draft for eligible members.'},
+ {view:'admin',selector:'.admin-activity',min:4,release:29,title:'Admin activity & user analytics',copy:'Open Member segments for email under Activity and growth to review groups or use Email Center to edit, approve, or decline each morning outreach draft.'},
  {view:'admin',selector:'.demo-account-card',min:4,release:37,title:'Demo accounts',copy:'Create controlled demo accounts for presentations and testing. Demo accounts never consume First 50 Founder places, never count in growth analytics, and cannot generate real billing, referral rewards, affiliate commissions or payouts.'},
  {view:'admin',selector:'.demo-preview-card',min:4,release:38,title:'Preview experiences',copy:'Use a demo account to safely replay Founder welcome, onboarding, and What’s New experiences without consuming Founder places, issuing access, changing analytics, or creating money.'},
  {view:'admin',selector:'.user-inspector',min:4,release:39,title:'Demo account controls',copy:'Demo rows now keep every action visible: enter the demo, reset its password or state, convert it to a real account, or permanently delete it with confirmation.'},
@@ -5232,6 +5232,33 @@ async function renderEmailCenter() {
     wrap.appendChild(fails);
   }
 
+  const morningDrafts = data.morningDrafts || [];
+  let reviewing = null;
+  const collection = el('section', {class:'card',style:'padding:16px'});
+  collection.append(el('h3',{},'Morning outreach drafts'),el('p',{class:'hint'},'Review each email separately. Nothing is sent until you approve it.'));
+  if (!morningDrafts.length) collection.append(el('p',{class:'sub'},'No drafts waiting for review. Better checks for a new set at 8 a.m. Eastern.'));
+  collection.append(toggleRow('Generate morning drafts', 'Generate daily at 8 a.m. Eastern and email me when ready.',
+    data.morningOutreachEnabled !== false,
+    enabled=>api('PATCH','/api/admin/email-center/morning-outreach-settings',{enabled})
+  ));
+  collection.append(el('button',{type:'button',class:'btn-ghost',onclick:e=>withButtonBusy(e.currentTarget,async()=>{
+    try {
+      const result=await api('POST','/api/admin/email-center/morning-drafts/generate',{});
+      toast(result.generated ? 'Morning drafts ready.' : result.reason || 'No new drafts were generated. Check today’s drafts below.',result.generated?'ok':'');
+      await refreshUnread();
+      render();
+    } catch(error) { toast(error.message,'err');render(); }
+  })},'Generate today’s drafts'));
+  for (const draft of morningDrafts) {
+    collection.append(el('div',{class:'listrow'},[
+      el('div',{class:'grow'},[
+        el('div',{class:'t'},draft.subject),
+        el('div',{class:'s'},`${draft.segment} · ${draft.recipients.length} suggested recipients · ${new Date(draft.createdAt).toLocaleDateString()}`)
+      ]),
+      el('button',{type:'button',class:'btn-ghost',onclick:()=>reviewDraft(draft)},'Review')
+    ]));
+  }
+  wrap.appendChild(collection);
   wrap.appendChild(el('div', { class: 'sectiontitle' }, 'Compose broadcast'));
   const box = el('div', { class: 'card', style: 'padding:16px' });
   const preselected = Array.isArray(state.emailRecipient) ? state.emailRecipient :
@@ -5271,6 +5298,47 @@ async function renderEmailCenter() {
   [headline,body,ctaLabel].forEach(x => x.addEventListener('input',refreshPreview));
   refreshPreview();
   const sendSt = el('div', { class:'hint' });
+  const currentDraft = () => ({subject:subject.value,headline:headline.value,body:body.value,ctaLabel:ctaLabel.value,ctaUrl:ctaUrl.value,sender:sender.value,audience:audiencePayload()});
+  const reviewLabel = el('p', {class:'hint',role:'status'});
+  const reviewControls = el('div', {class:'demo-action-row',style:'display:none'});
+  const saveReview = async decision => {
+    const draft = reviewing;
+    if (!draft) return;
+    if (decision==='decline' && !confirm('Decline this draft?')) return;
+    try {
+      const result = await api('PATCH','/api/admin/email-center/morning-drafts/'+encodeURIComponent(draft.id),{...currentDraft(),decision,revision:draft.revision});
+      if (decision==='save') {
+        Object.assign(draft,currentDraft(),{revision:result.revision,recipients:[...selectedPeople.values()]});
+        collection.querySelectorAll('button').forEach(button=>{button.disabled=false;});
+        toast('Draft saved.', 'ok');
+      } else {
+        toast(decision==='decline'?'Draft declined.':'Approved and queued to send.', 'ok');
+        await refreshUnread();
+        render();
+      }
+    } catch(e) { sendSt.className='errmsg';sendSt.textContent=e.message; }
+  };
+  reviewControls.append(
+    el('button',{type:'button',class:'btn-ghost',onclick:e=>withButtonBusy(e.currentTarget,()=>saveReview('save'))},'Save edits'),
+    el('button',{type:'button',class:'btn-ghost',onclick:e=>withButtonBusy(e.currentTarget,()=>saveReview('decline'))},'Decline draft'),
+    el('button',{type:'button',class:'btn-ghost',onclick:()=>render()},'Back to drafts')
+  );
+  box.append(reviewLabel,reviewControls);
+  function reviewDraft(draft) {
+    reviewing = draft;
+    collection.querySelectorAll('button').forEach(button=>{button.disabled=true;});
+    reviewLabel.textContent = 'Reviewing the '+draft.segment+' email. Save your edits before leaving this page.';
+    reviewControls.style.display='';
+    subject.value=draft.subject; headline.value=draft.headline; body.value=draft.body;
+    ctaLabel.value=draft.ctaLabel; ctaUrl.value=draft.ctaUrl; sender.value='partners';
+    selectedPeople.clear();
+    for (const person of draft.recipients) selectedPeople.set(person.id,person);
+    audience.value='selected'; audience.disabled=true; audience.onchange();
+    timing.value='now'; timing.disabled=true; timing.onchange();
+    sendControl.textContent='Approve and send';
+    refreshPreview();
+    subject.focus();
+  }
   [['Sender',sender],['Audience',audience],['Market filter',market],['Subject',subject],['Headline',headline],['Message',body],['Button text',ctaLabel],['Button link',ctaUrl],['Delivery',timing]].forEach(([label,input]) => { box.appendChild(el('label',{},label)); box.appendChild(input);if(label==='Audience')box.appendChild(recipientPicker); });
   box.appendChild(when); box.appendChild(audienceSt);
   box.appendChild(el('label',{},'Preview')); box.appendChild(preview);
@@ -5278,24 +5346,26 @@ async function renderEmailCenter() {
     try { await api('POST','/api/admin/email-center/broadcast-test',{ subject:subject.value, headline:headline.value, body:body.value, ctaLabel:ctaLabel.value, ctaUrl:ctaUrl.value, sender:sender.value, audience:audiencePayload() }); toast('Draft sent to ' + state.user.email, 'ok'); }
     catch(e) { toast(e.message,'err'); }
   } }, 'Send draft to myself'));
-  box.appendChild(el('button', { class:'submitbtn', onclick: async e => {
+  const sendControl = el('button', { class:'submitbtn', onclick: async e => {
+    const sendText = reviewing ? 'Approve and send' : 'Send / schedule broadcast';
     const sendButton=e.currentTarget;if(sendButton.disabled)return;
     if(audience.value==='selected'&&!selectedPeople.size){sendSt.className='errmsg';sendSt.textContent='Select at least one person.';return;}
     if (!subject.value.trim() || !headline.value.trim() || !body.value.trim()) { sendSt.className='errmsg'; sendSt.textContent='Subject, headline and message are required.'; return; }
     if (timing.value === 'later' && !when.value) { sendSt.className='errmsg'; sendSt.textContent='Choose a date and time.'; return; }
-    const draft={subject:subject.value,headline:headline.value,body:body.value,ctaLabel:ctaLabel.value,ctaUrl:ctaUrl.value,sender:sender.value,audience:audiencePayload()};sendButton.disabled=true;sendButton.textContent='Checking recipients…';
-    let eligibleCount;try{const r=await api('POST','/api/admin/email-center/preview-audience',{audience:draft.audience});eligibleCount=r.count;}catch(e){sendSt.className='errmsg';sendSt.textContent=e.message;sendButton.disabled=false;sendButton.textContent='Send / schedule broadcast';return;}if(!eligibleCount){sendSt.className='errmsg';sendSt.textContent='No eligible recipients selected.';sendButton.disabled=false;sendButton.textContent='Send / schedule broadcast';return;}
+    const draft=currentDraft();sendButton.disabled=true;sendButton.textContent='Checking recipients…';
+    let eligibleCount;try{const r=await api('POST','/api/admin/email-center/preview-audience',{audience:draft.audience});eligibleCount=r.count;}catch(e){sendSt.className='errmsg';sendSt.textContent=e.message;sendButton.disabled=false;sendButton.textContent=sendText;return;}if(!eligibleCount){sendSt.className='errmsg';sendSt.textContent='No eligible recipients selected.';sendButton.disabled=false;sendButton.textContent=sendText;return;}
     const countText = `${eligibleCount} eligible recipient${eligibleCount===1?'':'s'}.`;
-    if (!confirm(`${timing.value === 'later' ? 'Schedule' : 'Send'} this broadcast?\n\n${countText}\n\nOnly opted-in, verified users in this audience are eligible.`)){sendButton.disabled=false;sendButton.textContent='Send / schedule broadcast';return;}
+    if (!confirm(`${timing.value === 'later' ? 'Schedule' : 'Send'} this broadcast?\n\n${countText}\n\nOnly opted-in, verified users in this audience are eligible.`)){sendButton.disabled=false;sendButton.textContent=sendText;return;}
     sendButton.disabled=true;sendButton.textContent='Queuing email…';
     try {
+      if (reviewing) { await saveReview('approve'); return; }
       const scheduledAt = timing.value === 'later' ? new Date(when.value).toISOString() : new Date().toISOString();
       const r = await api('POST','/api/admin/email-center/broadcasts',{...draft, scheduledAt});
       sendSt.className='okmsg'; sendSt.textContent = timing.value === 'later' ? 'Broadcast scheduled.' : `Broadcast queued/sent. ${r.result?.sent || 0} delivered in the first batch.`;
       setTimeout(() => render(), 600);
-    } catch(e) { sendSt.className='errmsg'; sendSt.textContent=e.message; }finally{sendButton.disabled=false;sendButton.textContent='Send / schedule broadcast';}
-  } }, 'Send / schedule broadcast'));
-  box.appendChild(sendSt);
+    } catch(e) { sendSt.className='errmsg'; sendSt.textContent=e.message; }finally{sendButton.disabled=false;sendButton.textContent=sendText;}
+  } }, 'Send / schedule broadcast');
+  box.append(sendControl,sendSt);
   wrap.appendChild(box);
   previewAudience();
 

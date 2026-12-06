@@ -273,3 +273,11 @@ exports.retrieveReceivedEmail = async id => {
 };
 
 exports.sendOutreachApprovalAlert = a => send(a.to,a.title,shell(a.title,'<p>'+esc(a.body)+'</p>'+button(a.url,'Review partner email')),a.body+'\n'+a.url,{idempotencyKey:a.key,signal:AbortSignal.timeout(8000)});
+
+exports.sendMorningOutreachAlert = (to, count, idempotencyKey) => {
+  const url = APP_URL.replace(/\/$/, '') + '/?view=emailcenter';
+  const subject = 'Your Better outreach drafts are ready';
+  const message = `${count} outreach draft${count === 1 ? ' is' : 's are'} ready in Email Center. You can edit, approve, or decline each one. No outreach has been sent.`;
+  return send(to, subject, shell(subject, `<p>${esc(message)}</p><p><a href="${esc(url)}">Review drafts in Better</a></p>`),
+    `${message}\n\n${url}`, {idempotencyKey, signal:AbortSignal.timeout(6000)});
+};
