@@ -801,7 +801,7 @@ app.get('/api/site/status', async (req, res) => res.json({ mailConfigured: maile
 
 /* ============================ PROFILE ============================ */
 app.patch('/api/me', requireAuth, async (req, res) => {
-  const { name, username, bio, phone, location, avatarData, roles } = req.body || {};
+  const { name, username, bio, phone, location, avatarData, roles, sharePhoneWithFriends } = req.body || {};
   let cleanPhone; if(phone!==undefined){try{cleanPhone=normalizePhone(phone,!!req.user.verificationPending);}catch(e){return res.status(400).json({error:e.message});}}
   if (name !== undefined) req.user.name = String(name).trim() || req.user.name;
   if (username !== undefined) {
@@ -820,7 +820,13 @@ app.patch('/api/me', requireAuth, async (req, res) => {
     }
   }
   if (bio !== undefined) req.user.bio = String(bio).slice(0, 400);
-  if (phone !== undefined) req.user.phone = cleanPhone;
+  if (phone !== undefined) {
+    if (req.user.phone !== cleanPhone) req.user.sharePhoneWithFriends = false;
+    req.user.phone = cleanPhone;
+  }
+  if (typeof sharePhoneWithFriends === 'boolean') {
+    req.user.sharePhoneWithFriends = sharePhoneWithFriends && !!req.user.phone && !isAffiliateOnlyUser(req.user);
+  }
   if (location !== undefined) req.user.location = String(location).trim().slice(0, 80);
   if (roles !== undefined && !isAdminUser(req.user)) {
     const selectedRoles = policy.normalizeSignupRoles(roles);
@@ -988,6 +994,30 @@ app.patch('/api/me/settings', requireAuth, async (req, res) => {
     const n = Number(body.messageEmailDelayMinutes);
     if (![15,30,60,180,360,720,1440].includes(n)) return res.status(400).json({ error: 'Choose a valid unread-message reminder delay.' });
     next.messageEmailDelayMinutes = n;
+  }
+  if (body.notificationPrefs && typeof body.notificationPrefs === 'object') {
+    const keys = ['deals','messages','offers','pipeline','referrals','social','savedSearches','marketing'];
+    if (isAdminUser(req.user)) keys.push('emailcenter');
+    const prefs = { ...next.notificationPrefs };
+    for (const key of keys) if (typeof body.notificationPrefs[key] === 'boolean') prefs[key] = body.notificationPrefs[key];
+    next.notificationPrefs = prefs;
+  }
+  const push = { ...next.nativePushPreferences };
+  const input = body.nativePushPreferences;
+  if (input && typeof input === 'object') {
+    if (Number.isInteger(input.pauseMinutes) && [0,60,240,480].includes(input.pauseMinutes)) {
+      push.pausedUntil = input.pauseMinutes ? new Date(Date.now() + input.pauseMinutes * 60000).toISOString() : null;
+    }
+    for (const key of ['messagesOnly','followedOnly','sleepEnabled']) if (typeof input[key] === 'boolean') push[key] = input[key];
+    for (const key of ['sleepStart','sleepEnd']) {
+      if (Number.isInteger(input[key]) && input[key] >= 0 && input[key] < 1440) push[key] = input[key];
+    }
+    if (typeof input.timeZone === 'string' && input.timeZone.length <= 80) {
+      try {
+        push.timeZone = new Intl.DateTimeFormat('en-US', { timeZone: input.timeZone }).resolvedOptions().timeZone;
+      } catch { return res.status(400).json({ error: 'Choose a valid notification time zone.' }); }
+    }
+    next.nativePushPreferences = push;
   }
   req.user.settings = next;
   await saveDB(req.db); res.json({ settings: req.user.settings });
@@ -2490,8 +2520,10 @@ app.get('/api/users/:id/listings', async (req, res) => {
   const inbound=(db.messages||[]).filter(m=>m.toUserId===owner.id), outbound=(db.messages||[]).filter(m=>m.fromUserId===owner.id);
   const inboundPeople=new Set(inbound.map(m=>m.fromUserId).filter(Boolean)), respondedPeople=new Set(outbound.map(m=>m.toUserId).filter(id=>inboundPeople.has(id)));
   const credibility={accountSince:owner.createdAt||null,verifiedClosings:(db.saves||[]).filter(x=>x.userId===owner.id&&x.verified).length,responseRate:inboundPeople.size?Math.round(respondedPeople.size/inboundPeople.size*100):null};
+  res.set('Cache-Control', 'private, no-store');
   res.json({
     owner: publicProfileUser(owner),
+    canCall: !!social.friendCallNumber(db, viewer, owner),
     publicMembership: publicMembershipLabel(owner),
     company: ownerCompany ? publicCompany(ownerCompany) : null,
     listings: db.listings.filter(l => l.ownerId === owner.id && (viewer?.id === owner.id || listingFreshness(l).availabilityStatus !== 'archived')).map(l => gateListing(l, viewer, db)),
@@ -2753,6 +2785,7 @@ app.patch('/api/admin/users/:id/profile',requireAuth,requireAdmin,async(req,res)
  if(patch.name!==undefined&&!patch.name)return res.status(400).json({error:'Name cannot be empty.'});
  if(patch.username!==undefined){patch.username=normalizeUsername(patch.username);if(!usernameValid(patch.username))return res.status(400).json({error:'Username must be 3–30 characters using letters, numbers, dots or underscores.'});if(usernameTaken(req.db,patch.username,u.id))return res.status(409).json({error:'That username is already taken.'});}
  if(patch.phone!==undefined){try{patch.phone=normalizePhone(patch.phone,!!u.verified||!!u.verificationPending);}catch(e){return res.status(400).json({error:e.message});}}
+ if(patch.phone!==undefined&&patch.phone!==u.phone)patch.sharePhoneWithFriends=false;
  if(b.investmentMarkets!==undefined){if(!Array.isArray(b.investmentMarkets)||b.investmentMarkets.length>12||b.investmentMarkets.some(x=>typeof x!=='string'||!US_STATES.has(x.trim().toUpperCase())))return res.status(400).json({error:'Use up to 12 valid state abbreviations.'});patch.investmentMarkets=cleanStates(b.investmentMarkets);}
  const before=adminEditableProfile(u),fields=Object.keys(patch).filter(k=>JSON.stringify(before[k])!==JSON.stringify(patch[k]));if(!fields.length)return res.json({profile:adminProfileView(u,req.db)});
  const at=new Date().toISOString();if(fields.includes('username'))patch.usernameChangedAt=at;Object.assign(u,patch);u.adminProfileChanges=[...(u.adminProfileChanges||[]),{at,adminId:req.user.id,fields}].slice(-30);await saveDB(req.db);res.json({profile:adminProfileView(u,req.db)});
@@ -2827,8 +2860,29 @@ app.get('/api/offers/compare/:listingId', requireAuth, async(req,res)=>{const l=
 app.get('/api/buyer-matches/:listingId', requireAuth, async(req,res)=>{const l=req.db.listings.find(x=>x.id===req.params.listingId);if(!l||!canManageListing(req.db,req.user,l))return res.status(403).json({error:'Only the listing owner/team can view buyer matches.'});const rows=buyerMatchesForListing(req.db,l).map(x=>{const u=req.db.users.find(u=>u.id===(x.userId||x.id));const reasons=[];if(u?.investmentMarkets?.some(m=>String(l.city||'').includes(m)))reasons.push('Works in this market');if(getBuyBoxes(u||{}).some(bb=>(bb.cities||[]).some(c=>String(l.city||'').toLowerCase().includes(String(c).toLowerCase()))))reasons.push('Buy box location match');if((req.db.saves||[]).some(s=>s.userId===u?.id))reasons.push('Active property saver');return {...x,reasons:reasons.length?reasons:['Matches stated buying criteria']};});res.json({matches:rows});});
 
 app.get('/api/intake-link', requireAuth, async(req,res)=>{if(!req.user.intakeCode)req.user.intakeCode=crypto.randomBytes(8).toString('hex');await saveDB(req.db);res.json({code:req.user.intakeCode,url:`${appBaseUrl()}/?view=intake&code=${req.user.intakeCode}`});});
-app.get('/api/intake/:code', async(req,res)=>{const owner=req.db.users.find(u=>u.intakeCode===req.params.code);if(!owner)return res.status(404).json({error:'Intake link not found.'});res.json({owner:{name:owner.name,username:owner.username||null,avatarUrl:owner.avatarUrl||null}});});
-app.post('/api/intake/:code', async(req,res)=>{const owner=req.db.users.find(u=>u.intakeCode===req.params.code);if(!owner)return res.status(404).json({error:'Intake link not found.'});req.db.intakeSubmissions=req.db.intakeSubmissions||[];const b=req.body||{},row={id:crypto.randomUUID(),ownerId:owner.id,name:safeText(b.name,100),email:safeText(b.email,160),phone:safeText(b.phone,50),address:safeText(b.address,180),asking:Number(b.asking)||0,notes:safeText(b.notes,1500),status:'new',createdAt:new Date().toISOString()};if(!row.name||!row.address)return res.status(400).json({error:'Name and property address are required.'});req.db.intakeSubmissions.push(row);await saveDB(req.db);res.json({ok:true});});
+app.get('/api/intake/:code', async (req, res) => {
+  const db = await loadDB();
+  const owner = db.users.find(u => u.intakeCode === req.params.code);
+  if (!owner) return res.status(404).json({ error: 'Intake link not found.' });
+  res.json({ owner: { name: owner.name, username: owner.username || null, avatarUrl: owner.avatarUrl || null } });
+});
+app.post('/api/intake/:code', async (req, res) => {
+  const db = await loadDB();
+  const owner = db.users.find(u => u.intakeCode === req.params.code);
+  if (!owner) return res.status(404).json({ error: 'Intake link not found.' });
+  const body = req.body || {};
+  const submission = {
+    id: crypto.randomUUID(), ownerId: owner.id, name: safeText(body.name, 100),
+    email: safeText(body.email, 160), phone: safeText(body.phone, 50),
+    address: safeText(body.address, 180), asking: Number(body.asking) || 0,
+    notes: safeText(body.notes, 1500), status: 'new', createdAt: new Date().toISOString()
+  };
+  if (!submission.name || !submission.address) return res.status(400).json({ error: 'Name and property address are required.' });
+  db.intakeSubmissions ||= [];
+  db.intakeSubmissions.push(submission);
+  await saveDB(db);
+  res.json({ ok: true });
+});
 
 app.get('/api/export/:kind', requireAuth, async(req,res)=>{let rows=[];if(req.params.kind==='contacts')rows=(req.db.relationshipContacts||[]).filter(x=>x.userId===req.user.id);else if(req.params.kind==='pipeline')rows=(req.db.pipelineDeals||[]).filter(x=>x.userId===req.user.id||(req.user.companyId&&x.companyId===req.user.companyId));else if(req.params.kind==='outcomes')rows=(req.db.dealOutcomes||[]).filter(x=>x.userId===req.user.id);else return res.status(400).json({error:'Unknown export.'});const keys=[...new Set(rows.flatMap(x=>Object.keys(x).filter(k=>!['notes'].includes(k))))];const esc=v=>'"'+String(v??'').replace(/"/g,'""')+'"';res.type('text/csv').setHeader('Content-Disposition',`attachment; filename="better-${req.params.kind}.csv"`);res.send([keys.map(esc).join(','),...rows.map(r=>keys.map(k=>esc(r[k])).join(','))].join('\n'));});
 
@@ -3669,7 +3723,7 @@ app.post('/api/workspace/notes', requireAuth, async (req, res) => {
 
 /* ============================ SOCIAL NETWORK ============================ */
 app.get('/api/network/users', requireAuth, async (req, res) => {
-  res.json({ users: social.searchUsers(req.db, req.user.id, req.query.q, req.query.role) });
+  res.json({ users: social.searchUsers(req.db, req.user.id, req.query.q, req.query.role, req.query.sort) });
 });
 
 app.get('/api/friends', requireAuth, async (req, res) => {
@@ -3688,6 +3742,14 @@ app.get('/api/friends/requests', requireAuth, async (req, res) => {
   const incoming = pending.filter(r => r.toUserId === req.user.id).map(r => ({ ...r, user: socialUserCard(req.db, req.user.id, req.db.users.find(u => u.id === r.fromUserId)) })).filter(r => r.user && !isAffiliateOnlyUser(r.user));
   const outgoing = pending.filter(r => r.fromUserId === req.user.id).map(r => ({ ...r, user: socialUserCard(req.db, req.user.id, req.db.users.find(u => u.id === r.toUserId)) })).filter(r => r.user && !isAffiliateOnlyUser(r.user));
   res.json({ incoming, outgoing });
+});
+
+app.get('/api/friends/:userId/call', requireAuth, async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const owner = req.db.users.find(u => u.id === req.params.userId);
+  const phone = social.friendCallNumber(req.db, req.user, owner);
+  if (!phone) return res.status(404).json({ error: 'Calling is unavailable for this member.' });
+  res.json({ phone });
 });
 
 app.get('/api/friends/status/:userId', requireAuth, async (req, res) => {
@@ -4083,7 +4145,7 @@ app.get('/api/admin/email-center', requireAuth, requireAdmin, async (req, res) =
     marketingOptIn: req.db.users.filter(u => u.role !== 'admin' && u.emailVerified && u.marketingOptIn === true && !u.marketingUnsubscribedAt).length,
     verificationPending: req.db.users.filter(u => u.role !== 'admin' && !u.emailVerified).length
   };
-  const broadcasts = (req.db.emailBroadcasts || []).filter(row => !String(row.status).startsWith('morning_')).sort((a,b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0)).slice(0, 30)
+  const broadcasts = (req.db.emailBroadcasts || []).filter(row => !String(row.status).startsWith('morning_') && !(row.segment && row.id?.startsWith('morning-outreach-'))).sort((a,b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0)).slice(0, 30)
     .map(b => ({ id:b.id, subject:b.subject, sender:b.sender||'notifications', audience:b.audience, status:b.status, scheduledAt:b.scheduledAt, createdAt:b.createdAt, sentCount:Number(b.sentCount||0), failedCount:Number(b.failedCount||0), finishedAt:b.finishedAt || null }));
   const verificationFailures = req.db.users.filter(u => u.role !== 'admin' && u.verificationEmailLastStatus === 'failed').sort((a,b) => new Date(b.verificationEmailLastAttemptAt || 0) - new Date(a.verificationEmailLastAttemptAt || 0)).slice(0, 10).map(u => ({ email:u.email, at:u.verificationEmailLastAttemptAt || null, error:u.verificationEmailLastError || 'Delivery failed' }));
   res.json({
@@ -4093,6 +4155,7 @@ app.get('/api/admin/email-center', requireAuth, requireAdmin, async (req, res) =
     broadcasts,
     verificationFailures,
     morningDrafts: morningOutreach.pending(req.db),
+    morningHistory: morningOutreach.archives(req.db),
     morningOutreachEnabled: req.user.settings?.morningOutreachEnabled !== false,
     signupAlertsEnabled: req.user.settings?.notifyOnNewSignup !== false
   });

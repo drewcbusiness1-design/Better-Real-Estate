@@ -53,6 +53,38 @@ async function main(){
   assert.deepEqual(alertDB.nativePushDevices[0].seen,['message:m1']);
   assert.equal((await run(alertDB)).payloads.length,0,'accepted alert and badge do not replay');
 
+  const outreach=fixture();
+  const job='morning-outreach-2026-11-04';
+  outreach.emailBroadcasts=[
+    {id:job,status:'morning_generated',readyAt:fresh,createdAt:old},
+    {id:job+'-active',status:'morning_review'},
+    {id:job+'-unstarted',status:'morning_review'}
+  ];
+  outreach.nativePushDevices.push({...outreach.nativePushDevices[0],id:'admin-phone',userId:'admin',token:'d'.repeat(64)});
+  assert.equal(push.eventsFor(outreach,outreach.users[4]).length,0,'unallowlisted account gets no outreach alert');
+  const delivered=await run(outreach);
+  const alertsForAdmin=delivered.payloads.filter(x=>x.device.userId==='admin');
+  assert.equal(alertsForAdmin.length,1);
+  assert.equal(alertsForAdmin[0].payload.url,'https://betterrealestate.org/?view=emailcenter');
+  assert.equal(alertsForAdmin[0].payload.aps.badge,5);
+  assert.equal((await run(outreach)).payloads.length,0);
+  outreach.emailBroadcasts[1].status='queued';
+  outreach.emailBroadcasts[2].status='morning_declined';
+  const cleared=await run(outreach);
+  assert.deepEqual(cleared.payloads[0].payload,{aps:{badge:3}});
+
+  const filters=fixture(), filtered=filters.users[0];
+  filtered.settings={nativePushPreferences:{pausedUntil:fresh}};
+  assert.equal(push.eventsFor(filters,filtered,new Date(since)).length,0);
+  assert.equal(push.eventsFor(filters,filtered,new Date(fresh)).length,2);
+  filtered.settings.nativePushPreferences={sleepEnabled:true,sleepStart:1320,sleepEnd:420,timeZone:'America/New_York'};
+  assert.equal(push.eventsFor(filters,filtered,new Date('2026-11-04T03:00:00.000Z')).length,0);
+  assert.equal(push.eventsFor(filters,filtered,new Date('2026-11-04T12:00:00.000Z')).length,2);
+  filtered.settings.nativePushPreferences={messagesOnly:true,followedOnly:true};
+  assert.equal(push.eventsFor(filters,filtered).length,0);
+  filters.follows=[{followerId:'member',followingId:'sender'}];
+  assert.deepEqual(push.eventsFor(filters,filtered).map(x=>x.view),['messages']);
+  assert.equal(summaryFor(filters,filtered).total,3,'push settings leave in-app unread counts intact');
   const multi=fixture();multi.nativePushDevices.push({...multi.nativePushDevices[0],id:'second',token:'b'.repeat(64),environment:'production'},{...multi.nativePushDevices[0],id:'other',userId:'sender',token:'c'.repeat(64)});
   const devices=await run(multi);assert.deepEqual(devices.payloads.map(x=>x.payload.aps.badge),[3,3,0]);
   assert.equal((await run(multi)).payloads.length,0);

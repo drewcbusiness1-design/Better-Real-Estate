@@ -1,4 +1,5 @@
 const {isAffiliateOnlyUser} = require('./affiliateAccounts');
+const {normalizePhone} = require('./accountPhone');
 function publicProfileUser(u) {
   return u ? {
     id: u.id,
@@ -52,7 +53,13 @@ function socialUserCard(db, viewerId, u) {
   };
 }
 
-function searchUsers(db, viewerId, q = '', role = '') {
+function friendCallNumber(db, viewer, owner) {
+  if (!viewer || !owner || owner.sharePhoneWithFriends !== true || isAffiliateOnlyUser(viewer) || isAffiliateOnlyUser(owner)) return null;
+  if (friendRelationship(db, viewer.id, owner.id).status !== 'friends') return null;
+  try { return normalizePhone(owner.phone) || null; } catch { return null; }
+}
+
+function searchUsers(db, viewerId, q = '', role = '', sort = '') {
   const query = String(q || '').trim().toLowerCase().slice(0, 100);
   const roleFilter = String(role || '').trim().toLowerCase();
   const words = query.split(/\s+/).filter(Boolean);
@@ -73,8 +80,14 @@ function searchUsers(db, viewerId, q = '', role = '') {
   const friendRank = s => s === 'friends' ? 0 : s === 'incoming_pending' ? 1 : s === 'outgoing_pending' ? 2 : 3;
   return users
     .map(u => socialUserCard(db, viewerId, u))
-    .sort((a, b) => friendRank(a.friendStatus) - friendRank(b.friendStatus) || b.listingCount - a.listingCount || b.points - a.points || a.name.localeCompare(b.name))
+    .sort((a, b) => {
+      if (sort === 'newest') {
+        return (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0)
+          || a.name.localeCompare(b.name) || String(a.id).localeCompare(String(b.id));
+      }
+      return friendRank(a.friendStatus) - friendRank(b.friendStatus) || b.listingCount - a.listingCount || b.points - a.points || a.name.localeCompare(b.name);
+    })
     .slice(0, 60);
 }
 
-module.exports = { publicProfileUser, friendRelationship, socialUserCard, searchUsers };
+module.exports = { publicProfileUser, friendRelationship, friendCallNumber, socialUserCard, searchUsers };

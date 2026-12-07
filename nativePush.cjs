@@ -61,9 +61,23 @@ async function send(device,payload,live=false) {
     req.on('end',()=>{let reason='';try{reason=JSON.parse(body).reason||'';}catch{}finish(null,{status,reason});});req.end(JSON.stringify(payload));
   });
 }
-function eventsFor(db,user) {
+function pushAlertsPaused(preferences, now) {
+  if (Date.parse(preferences.pausedUntil) > now.getTime()) return true;
+  if (!preferences.sleepEnabled) return false;
+  const start = preferences.sleepStart ?? 22 * 60;
+  const end = preferences.sleepEnd ?? 7 * 60;
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    hour:'2-digit', minute:'2-digit', hourCycle:'h23', timeZone:preferences.timeZone || 'UTC'
+  }).formatToParts(now);
+  const minutes = 60 * Number(parts.find(p=>p.type==='hour').value) + Number(parts.find(p=>p.type==='minute').value);
+  return start < end ? minutes >= start && minutes < end : start > end && (minutes >= start || minutes < end);
+}
+function eventsFor(db,user,now=new Date()) {
   const prefs=user.settings?.notificationPrefs||{};
-  const messages=prefs.messages===false?[]:(db.messages||[]).filter(x=>x.toUserId===user.id&&!x.read).map(x=>{
+  const push=user.settings?.nativePushPreferences||{};
+  if (pushAlertsPaused(push, now)) return [];
+  const followed = push.followedOnly ? new Set((db.follows || []).filter(row=>row.followerId===user.id).map(row=>row.followingId)) : null;
+  const messages=prefs.messages===false?[]:(db.messages||[]).filter(x=>x.toUserId===user.id&&!x.read&&(!followed||followed.has(x.fromUserId))).map(x=>{
     // Message previews are visible on the lock screen when the recipient enables
     // notification previews in iOS Settings. Never include message IDs or tokens.
     const sender=db.users.find(u=>u.id===x.fromUserId);
@@ -71,8 +85,19 @@ function eventsFor(db,user) {
     const preview=String(x.body||'').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim().slice(0,180);
     return {id:'message:'+x.id,at:x.at,title:senderName,body:preview||'Sent you a message.',view:'messages'};
   });
-  const deals=user.settings?.notifyOnMatch===false||prefs.deals===false||prefs.savedSearches===false?[]:(db.dealNotifications||[]).filter(x=>x.userId===user.id&&!x.read).map(x=>({id:'deal:'+x.id,at:x.at,title:'A new real estate update',body:'Open Better to see the latest opportunity.',view:'savedsearches'}));
-  return [...messages,...deals].filter(x=>x.id&&!Number.isNaN(Date.parse(x.at))).sort((a,b)=>a.at.localeCompare(b.at)||a.id.localeCompare(b.id));
+  const deals=push.messagesOnly||user.settings?.notifyOnMatch===false||prefs.deals===false||prefs.savedSearches===false?[]:(db.dealNotifications||[]).filter(x=>x.userId===user.id&&!x.read).map(x=>({id:'deal:'+x.id,at:x.at,title:'A new real estate update',body:'Open Better to see the latest opportunity.',view:'savedsearches'}));
+  const canReviewOutreach = !push.messagesOnly && prefs.emailcenter !== false && !user.demo &&
+    Number(notificationCounts.summaryFor(db,user).destinations.emailcenter || 0) > 0;
+  const pendingDays = canReviewOutreach ? new Set((db.emailBroadcasts || [])
+    .filter(row => row.status === 'morning_review')
+    .map(row => row.id?.match(/^morning-outreach-\d{4}-\d{2}-\d{2}(?=-)/)?.[0]).filter(Boolean)) : new Set();
+  const outreach = pendingDays.size ? (db.emailBroadcasts || [])
+    .filter(row => pendingDays.has(row.id) && ['morning_generated','morning_alerted'].includes(row.status))
+    .map(row => ({
+      id:'outreach:'+row.id, at:row.readyAt || row.attemptedAt || row.createdAt,
+      title:'Better outreach drafts are ready', body:'Open Email Center to review your drafts.', view:'emailcenter'
+    })) : [];
+  return [...messages,...deals,...outreach].filter(x=>x.id&&!Number.isNaN(Date.parse(x.at))).sort((a,b)=>a.at.localeCompare(b.at)||a.id.localeCompare(b.id));
 }
 function payloadFor(event,badgeCount=0) {
   return {aps:{alert:{title:event.title,body:event.body},sound:SOUND,badge:badgeCount},url:`https://betterrealestate.org/?view=${event.view}`};
