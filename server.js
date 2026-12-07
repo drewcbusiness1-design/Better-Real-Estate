@@ -801,7 +801,7 @@ app.get('/api/site/status', async (req, res) => res.json({ mailConfigured: maile
 
 /* ============================ PROFILE ============================ */
 app.patch('/api/me', requireAuth, async (req, res) => {
-  const { name, username, bio, phone, location, avatarData, roles } = req.body || {};
+  const { name, username, bio, phone, location, avatarData, roles, sharePhoneWithFriends } = req.body || {};
   let cleanPhone; if(phone!==undefined){try{cleanPhone=normalizePhone(phone,!!req.user.verificationPending);}catch(e){return res.status(400).json({error:e.message});}}
   if (name !== undefined) req.user.name = String(name).trim() || req.user.name;
   if (username !== undefined) {
@@ -820,7 +820,13 @@ app.patch('/api/me', requireAuth, async (req, res) => {
     }
   }
   if (bio !== undefined) req.user.bio = String(bio).slice(0, 400);
-  if (phone !== undefined) req.user.phone = cleanPhone;
+  if (phone !== undefined) {
+    if (req.user.phone !== cleanPhone) req.user.sharePhoneWithFriends = false;
+    req.user.phone = cleanPhone;
+  }
+  if (typeof sharePhoneWithFriends === 'boolean') {
+    req.user.sharePhoneWithFriends = sharePhoneWithFriends && !!req.user.phone && !isAffiliateOnlyUser(req.user);
+  }
   if (location !== undefined) req.user.location = String(location).trim().slice(0, 80);
   if (roles !== undefined && !isAdminUser(req.user)) {
     const selectedRoles = policy.normalizeSignupRoles(roles);
@@ -988,6 +994,30 @@ app.patch('/api/me/settings', requireAuth, async (req, res) => {
     const n = Number(body.messageEmailDelayMinutes);
     if (![15,30,60,180,360,720,1440].includes(n)) return res.status(400).json({ error: 'Choose a valid unread-message reminder delay.' });
     next.messageEmailDelayMinutes = n;
+  }
+  if (body.notificationPrefs && typeof body.notificationPrefs === 'object') {
+    const keys = ['deals','messages','offers','pipeline','referrals','social','savedSearches','marketing'];
+    if (isAdminUser(req.user)) keys.push('emailcenter');
+    const prefs = { ...next.notificationPrefs };
+    for (const key of keys) if (typeof body.notificationPrefs[key] === 'boolean') prefs[key] = body.notificationPrefs[key];
+    next.notificationPrefs = prefs;
+  }
+  const push = { ...next.nativePushPreferences };
+  const input = body.nativePushPreferences;
+  if (input && typeof input === 'object') {
+    if (Number.isInteger(input.pauseMinutes) && [0,60,240,480].includes(input.pauseMinutes)) {
+      push.pausedUntil = input.pauseMinutes ? new Date(Date.now() + input.pauseMinutes * 60000).toISOString() : null;
+    }
+    for (const key of ['messagesOnly','followedOnly','sleepEnabled']) if (typeof input[key] === 'boolean') push[key] = input[key];
+    for (const key of ['sleepStart','sleepEnd']) {
+      if (Number.isInteger(input[key]) && input[key] >= 0 && input[key] < 1440) push[key] = input[key];
+    }
+    if (typeof input.timeZone === 'string' && input.timeZone.length <= 80) {
+      try {
+        push.timeZone = new Intl.DateTimeFormat('en-US', { timeZone: input.timeZone }).resolvedOptions().timeZone;
+      } catch { return res.status(400).json({ error: 'Choose a valid notification time zone.' }); }
+    }
+    next.nativePushPreferences = push;
   }
   req.user.settings = next;
   await saveDB(req.db); res.json({ settings: req.user.settings });
@@ -2490,8 +2520,10 @@ app.get('/api/users/:id/listings', async (req, res) => {
   const inbound=(db.messages||[]).filter(m=>m.toUserId===owner.id), outbound=(db.messages||[]).filter(m=>m.fromUserId===owner.id);
   const inboundPeople=new Set(inbound.map(m=>m.fromUserId).filter(Boolean)), respondedPeople=new Set(outbound.map(m=>m.toUserId).filter(id=>inboundPeople.has(id)));
   const credibility={accountSince:owner.createdAt||null,verifiedClosings:(db.saves||[]).filter(x=>x.userId===owner.id&&x.verified).length,responseRate:inboundPeople.size?Math.round(respondedPeople.size/inboundPeople.size*100):null};
+  res.set('Cache-Control', 'private, no-store');
   res.json({
     owner: publicProfileUser(owner),
+    canCall: !!social.friendCallNumber(db, viewer, owner),
     publicMembership: publicMembershipLabel(owner),
     company: ownerCompany ? publicCompany(ownerCompany) : null,
     listings: db.listings.filter(l => l.ownerId === owner.id && (viewer?.id === owner.id || listingFreshness(l).availabilityStatus !== 'archived')).map(l => gateListing(l, viewer, db)),
@@ -2753,6 +2785,7 @@ app.patch('/api/admin/users/:id/profile',requireAuth,requireAdmin,async(req,res)
  if(patch.name!==undefined&&!patch.name)return res.status(400).json({error:'Name cannot be empty.'});
  if(patch.username!==undefined){patch.username=normalizeUsername(patch.username);if(!usernameValid(patch.username))return res.status(400).json({error:'Username must be 3–30 characters using letters, numbers, dots or underscores.'});if(usernameTaken(req.db,patch.username,u.id))return res.status(409).json({error:'That username is already taken.'});}
  if(patch.phone!==undefined){try{patch.phone=normalizePhone(patch.phone,!!u.verified||!!u.verificationPending);}catch(e){return res.status(400).json({error:e.message});}}
+ if(patch.phone!==undefined&&patch.phone!==u.phone)patch.sharePhoneWithFriends=false;
  if(b.investmentMarkets!==undefined){if(!Array.isArray(b.investmentMarkets)||b.investmentMarkets.length>12||b.investmentMarkets.some(x=>typeof x!=='string'||!US_STATES.has(x.trim().toUpperCase())))return res.status(400).json({error:'Use up to 12 valid state abbreviations.'});patch.investmentMarkets=cleanStates(b.investmentMarkets);}
  const before=adminEditableProfile(u),fields=Object.keys(patch).filter(k=>JSON.stringify(before[k])!==JSON.stringify(patch[k]));if(!fields.length)return res.json({profile:adminProfileView(u,req.db)});
  const at=new Date().toISOString();if(fields.includes('username'))patch.usernameChangedAt=at;Object.assign(u,patch);u.adminProfileChanges=[...(u.adminProfileChanges||[]),{at,adminId:req.user.id,fields}].slice(-30);await saveDB(req.db);res.json({profile:adminProfileView(u,req.db)});
@@ -3669,7 +3702,7 @@ app.post('/api/workspace/notes', requireAuth, async (req, res) => {
 
 /* ============================ SOCIAL NETWORK ============================ */
 app.get('/api/network/users', requireAuth, async (req, res) => {
-  res.json({ users: social.searchUsers(req.db, req.user.id, req.query.q, req.query.role) });
+  res.json({ users: social.searchUsers(req.db, req.user.id, req.query.q, req.query.role, req.query.sort) });
 });
 
 app.get('/api/friends', requireAuth, async (req, res) => {
@@ -3688,6 +3721,14 @@ app.get('/api/friends/requests', requireAuth, async (req, res) => {
   const incoming = pending.filter(r => r.toUserId === req.user.id).map(r => ({ ...r, user: socialUserCard(req.db, req.user.id, req.db.users.find(u => u.id === r.fromUserId)) })).filter(r => r.user && !isAffiliateOnlyUser(r.user));
   const outgoing = pending.filter(r => r.fromUserId === req.user.id).map(r => ({ ...r, user: socialUserCard(req.db, req.user.id, req.db.users.find(u => u.id === r.toUserId)) })).filter(r => r.user && !isAffiliateOnlyUser(r.user));
   res.json({ incoming, outgoing });
+});
+
+app.get('/api/friends/:userId/call', requireAuth, async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const owner = req.db.users.find(u => u.id === req.params.userId);
+  const phone = social.friendCallNumber(req.db, req.user, owner);
+  if (!phone) return res.status(404).json({ error: 'Calling is unavailable for this member.' });
+  res.json({ phone });
 });
 
 app.get('/api/friends/status/:userId', requireAuth, async (req, res) => {

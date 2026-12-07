@@ -164,7 +164,7 @@ async function run(now = new Date(), {manual=false} = {}) {
         sender:'partners', audience:{kind:'selected',userIds:group.members.map(member => member.id)}
       });
     }
-    const generated = {...job,status:'morning_generated',count:groups.length,revision:job.revision+1};
+    const generated = {...job,status:'morning_generated',readyAt:new Date().toISOString(),count:groups.length,revision:job.revision+1};
     if (!(await replace(generated,job))) return {skipped:true};
     job = generated;
   }
