@@ -2860,8 +2860,29 @@ app.get('/api/offers/compare/:listingId', requireAuth, async(req,res)=>{const l=
 app.get('/api/buyer-matches/:listingId', requireAuth, async(req,res)=>{const l=req.db.listings.find(x=>x.id===req.params.listingId);if(!l||!canManageListing(req.db,req.user,l))return res.status(403).json({error:'Only the listing owner/team can view buyer matches.'});const rows=buyerMatchesForListing(req.db,l).map(x=>{const u=req.db.users.find(u=>u.id===(x.userId||x.id));const reasons=[];if(u?.investmentMarkets?.some(m=>String(l.city||'').includes(m)))reasons.push('Works in this market');if(getBuyBoxes(u||{}).some(bb=>(bb.cities||[]).some(c=>String(l.city||'').toLowerCase().includes(String(c).toLowerCase()))))reasons.push('Buy box location match');if((req.db.saves||[]).some(s=>s.userId===u?.id))reasons.push('Active property saver');return {...x,reasons:reasons.length?reasons:['Matches stated buying criteria']};});res.json({matches:rows});});
 
 app.get('/api/intake-link', requireAuth, async(req,res)=>{if(!req.user.intakeCode)req.user.intakeCode=crypto.randomBytes(8).toString('hex');await saveDB(req.db);res.json({code:req.user.intakeCode,url:`${appBaseUrl()}/?view=intake&code=${req.user.intakeCode}`});});
-app.get('/api/intake/:code', async(req,res)=>{const owner=req.db.users.find(u=>u.intakeCode===req.params.code);if(!owner)return res.status(404).json({error:'Intake link not found.'});res.json({owner:{name:owner.name,username:owner.username||null,avatarUrl:owner.avatarUrl||null}});});
-app.post('/api/intake/:code', async(req,res)=>{const owner=req.db.users.find(u=>u.intakeCode===req.params.code);if(!owner)return res.status(404).json({error:'Intake link not found.'});req.db.intakeSubmissions=req.db.intakeSubmissions||[];const b=req.body||{},row={id:crypto.randomUUID(),ownerId:owner.id,name:safeText(b.name,100),email:safeText(b.email,160),phone:safeText(b.phone,50),address:safeText(b.address,180),asking:Number(b.asking)||0,notes:safeText(b.notes,1500),status:'new',createdAt:new Date().toISOString()};if(!row.name||!row.address)return res.status(400).json({error:'Name and property address are required.'});req.db.intakeSubmissions.push(row);await saveDB(req.db);res.json({ok:true});});
+app.get('/api/intake/:code', async (req, res) => {
+  const db = await loadDB();
+  const owner = db.users.find(u => u.intakeCode === req.params.code);
+  if (!owner) return res.status(404).json({ error: 'Intake link not found.' });
+  res.json({ owner: { name: owner.name, username: owner.username || null, avatarUrl: owner.avatarUrl || null } });
+});
+app.post('/api/intake/:code', async (req, res) => {
+  const db = await loadDB();
+  const owner = db.users.find(u => u.intakeCode === req.params.code);
+  if (!owner) return res.status(404).json({ error: 'Intake link not found.' });
+  const body = req.body || {};
+  const submission = {
+    id: crypto.randomUUID(), ownerId: owner.id, name: safeText(body.name, 100),
+    email: safeText(body.email, 160), phone: safeText(body.phone, 50),
+    address: safeText(body.address, 180), asking: Number(body.asking) || 0,
+    notes: safeText(body.notes, 1500), status: 'new', createdAt: new Date().toISOString()
+  };
+  if (!submission.name || !submission.address) return res.status(400).json({ error: 'Name and property address are required.' });
+  db.intakeSubmissions ||= [];
+  db.intakeSubmissions.push(submission);
+  await saveDB(db);
+  res.json({ ok: true });
+});
 
 app.get('/api/export/:kind', requireAuth, async(req,res)=>{let rows=[];if(req.params.kind==='contacts')rows=(req.db.relationshipContacts||[]).filter(x=>x.userId===req.user.id);else if(req.params.kind==='pipeline')rows=(req.db.pipelineDeals||[]).filter(x=>x.userId===req.user.id||(req.user.companyId&&x.companyId===req.user.companyId));else if(req.params.kind==='outcomes')rows=(req.db.dealOutcomes||[]).filter(x=>x.userId===req.user.id);else return res.status(400).json({error:'Unknown export.'});const keys=[...new Set(rows.flatMap(x=>Object.keys(x).filter(k=>!['notes'].includes(k))))];const esc=v=>'"'+String(v??'').replace(/"/g,'""')+'"';res.type('text/csv').setHeader('Content-Disposition',`attachment; filename="better-${req.params.kind}.csv"`);res.send([keys.map(esc).join(','),...rows.map(r=>keys.map(k=>esc(r[k])).join(','))].join('\n'));});
 

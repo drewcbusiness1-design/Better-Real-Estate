@@ -61,6 +61,16 @@ assert.deepEqual(nextPrefs.data.settings.notificationPrefs,{messages:false,deals
 assert.equal(nextPrefs.data.settings.nativePushPreferences.followedOnly,true);
 assert.equal(nextPrefs.data.settings.nativePushPreferences.pausedUntil,null);
 assert.equal((await call('buyer',prefPath,'PATCH',{nativePushPreferences:{timeZone:'Bad/Zone'}})).status,400);
+// Intake links can be opened and submitted by a visitor without a Better account.
+const intake=await call('seller','/api/intake-link');
+assert.equal(intake.status,200);
+const intakePath='/api/intake/'+intake.data.code;
+assert.equal((await call(null,'/api/intake/unknown')).status,404);
+assert.deepEqual((await call(null,intakePath)).data.owner,{name:'Seller',username:'seller',avatarUrl:null});
+assert.equal((await call(null,intakePath,'POST',{name:'Guest'})).status,400);
+assert.equal((await call(null,intakePath,'POST',{name:'Guest',address:'Fixture address'})).status,200);
+assert.equal(getDB().intakeSubmissions.length,1);
+assert.equal(getDB().intakeSubmissions[0].ownerId,'seller');
 // Confirmed wallet checkout removes a cart entry only after fulfilment.
 getDB().ledger.push({id:'funds',userId:'buyer',amount:10000,type:'deposit'});
 await call('buyer','/api/shop/cart','POST',{itemId:'cart-item'});
