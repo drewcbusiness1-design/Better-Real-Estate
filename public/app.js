@@ -5249,8 +5249,13 @@ async function renderEmailCenter() {
       render();
     } catch(error) { toast(error.message,'err');render(); }
   })},'Generate today’s drafts'));
+  const batchOf = draft => draft.id.match(/^morning-outreach-(\d{4}-\d{2}-\d{2})-/)?.[1] || '';
+  const latestBatch = morningDrafts.reduce((latest, draft) => batchOf(draft) > latest ? batchOf(draft) : latest, '');
+  const earlierDrafts = morningDrafts.filter(draft => batchOf(draft) !== latestBatch);
+  const earlier = earlierDrafts.length ? el('details',{},el('summary',{},`Earlier drafts awaiting review (${earlierDrafts.length})`)) : null;
   for (const draft of morningDrafts) {
-    collection.append(el('div',{class:'listrow'},[
+    const destination = earlier && batchOf(draft) !== latestBatch ? earlier : collection;
+    destination.append(el('div',{class:'listrow'},[
       el('div',{class:'grow'},[
         el('div',{class:'t'},draft.subject),
         el('div',{class:'s'},`${draft.segment} · ${draft.recipients.length} suggested recipients · ${new Date(draft.createdAt).toLocaleDateString()}`)
@@ -5258,6 +5263,16 @@ async function renderEmailCenter() {
       el('button',{type:'button',class:'btn-ghost',onclick:()=>reviewDraft(draft)},'Review')
     ]));
   }
+  if (earlier) collection.appendChild(earlier);
+  const previous = data.morningHistory || [];
+  const history = el('details',{},el('summary',{},`Past automated emails (${previous.length})`));
+  if (!previous.length) history.appendChild(el('p',{class:'sub'},'No automated emails have been reviewed yet.'));
+  for (const email of previous) {
+    const label = ({morning_declined:'Declined',queued:'Queued',sending:'Sending',sent:'Completed'})[email.status] || email.status;
+    const row = broadcastHistoryCard({...email,status:label});
+    history.appendChild(row);
+  }
+  collection.appendChild(history);
   wrap.appendChild(collection);
   wrap.appendChild(el('div', { class: 'sectiontitle' }, 'Compose broadcast'));
   const box = el('div', { class: 'card', style: 'padding:16px' });

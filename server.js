@@ -4145,7 +4145,7 @@ app.get('/api/admin/email-center', requireAuth, requireAdmin, async (req, res) =
     marketingOptIn: req.db.users.filter(u => u.role !== 'admin' && u.emailVerified && u.marketingOptIn === true && !u.marketingUnsubscribedAt).length,
     verificationPending: req.db.users.filter(u => u.role !== 'admin' && !u.emailVerified).length
   };
-  const broadcasts = (req.db.emailBroadcasts || []).filter(row => !String(row.status).startsWith('morning_')).sort((a,b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0)).slice(0, 30)
+  const broadcasts = (req.db.emailBroadcasts || []).filter(row => !String(row.status).startsWith('morning_') && !(row.segment && row.id?.startsWith('morning-outreach-'))).sort((a,b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0)).slice(0, 30)
     .map(b => ({ id:b.id, subject:b.subject, sender:b.sender||'notifications', audience:b.audience, status:b.status, scheduledAt:b.scheduledAt, createdAt:b.createdAt, sentCount:Number(b.sentCount||0), failedCount:Number(b.failedCount||0), finishedAt:b.finishedAt || null }));
   const verificationFailures = req.db.users.filter(u => u.role !== 'admin' && u.verificationEmailLastStatus === 'failed').sort((a,b) => new Date(b.verificationEmailLastAttemptAt || 0) - new Date(a.verificationEmailLastAttemptAt || 0)).slice(0, 10).map(u => ({ email:u.email, at:u.verificationEmailLastAttemptAt || null, error:u.verificationEmailLastError || 'Delivery failed' }));
   res.json({
@@ -4155,6 +4155,7 @@ app.get('/api/admin/email-center', requireAuth, requireAdmin, async (req, res) =
     broadcasts,
     verificationFailures,
     morningDrafts: morningOutreach.pending(req.db),
+    morningHistory: morningOutreach.archives(req.db),
     morningOutreachEnabled: req.user.settings?.morningOutreachEnabled !== false,
     signupAlertsEnabled: req.user.settings?.notifyOnNewSignup !== false
   });

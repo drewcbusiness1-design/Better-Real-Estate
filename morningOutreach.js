@@ -81,6 +81,19 @@ function reviewRows(db) {
   return (db.emailBroadcasts || []).filter(row => row.status === 'morning_review');
 }
 
+function archives(db) {
+  return (db.emailBroadcasts || [])
+    .filter(row => row.id?.startsWith(prefix) && row.segment &&
+      ['queued','sending','sent','morning_declined'].includes(row.status))
+    .sort((a,b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
+    .slice(0, 60)
+    .map(row => ({
+      id:row.id, subject:row.subject, segment:row.segment, status:row.status,
+      createdAt:row.createdAt, scheduledAt:row.scheduledAt, finishedAt:row.finishedAt,
+      sentCount:Number(row.sentCount || 0), failedCount:Number(row.failedCount || 0)
+    }));
+}
+
 function pending(db) {
   const users = new Map((db.users || []).map(user => [user.id,user]));
   return reviewRows(db).sort((a,b) => b.createdAt.localeCompare(a.createdAt)).map(row => ({
@@ -175,4 +188,4 @@ async function run(now = new Date(), {manual=false} = {}) {
   return {generated:job.count};
 }
 
-module.exports = {run,pending,decide,easternTime};
+module.exports = {run,pending,archives,decide,easternTime};

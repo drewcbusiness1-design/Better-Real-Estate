@@ -58,7 +58,21 @@ const now = new Date();
   const server=app.listen(0,'127.0.0.1');
   await new Promise(resolve=>server.once('listening',resolve));
   try {
-    const url='http://127.0.0.1:'+server.address().port+'/api/admin/email-center/morning-drafts/generate';
+    const base='http://127.0.0.1:'+server.address().port+'/api/admin/email-center';
+    const url=base+'/morning-drafts/generate';
+    const admin={cookie:cookie('admin')};
+    const response=await fetch(base,{headers:admin});
+    assert.equal(response.status,200);
+    const center=await response.json();
+    assert(center.morningDrafts.some(row=>row.id===three.id));
+    assert(!center.morningHistory.some(row=>row.id===three.id));
+    assert(center.morningHistory.some(row=>row.id===one.id&&row.status==='morning_declined'));
+    assert(!center.broadcasts.some(row=>row.id===two.id));
+    assert(center.morningHistory.every(row=>!row.recipients&&!row.audience&&!row.body));
+    assert.equal((await fetch(base,{headers:{cookie:cookie('buyer')}})).status,403);
+    const saved=await fetch(base+'/broadcasts/'+one.id,{headers:admin});
+    assert.equal((await saved.json()).broadcast.body,'Edited copy');
+
     for (const [user,status] of [[null,401],['buyer',403]]) {
       assert.equal((await fetch(url,{method:'POST',headers:user?{cookie:cookie(user)}:{}})).status,status);
     }
