@@ -22,7 +22,8 @@ function esc(v){return String(v).replace(/'/g,"''")}
 function first(...v){return v.find(x=>x!==undefined&&x!==null&&x!=='')??null}
 function nowIso(){return new Date().toISOString()}
 function elapsed(start){return Date.now()-start}
-function hav(a,b,c,d){if([a,b,c,d].some(x=>!Number.isFinite(Number(x))))return null;const R=3958.8,rad=x=>Number(x)*Math.PI/180,dLat=rad(c-a),dLon=rad(d-b),q=Math.sin(dLat/2)**2+Math.cos(rad(a))*Math.cos(rad(c))*Math.sin(dLon/2)**2;return 2*R*Math.asin(Math.sqrt(q))}
+function validCoordinates(a,b){return num(a)!==null&&num(b)!==null&&Math.abs(Number(a))<=90&&Math.abs(Number(b))<=180}
+function hav(a,b,c,d){if(!validCoordinates(a,b)||!validCoordinates(c,d))return null;const R=3958.8,rad=x=>Number(x)*Math.PI/180,dLat=rad(c-a),dLon=rad(d-b),q=Math.sin(dLat/2)**2+Math.cos(rad(a))*Math.cos(rad(c))*Math.sin(dLon/2)**2;return 2*R*Math.asin(Math.sqrt(q))}
 
 const STREET_SUFFIX = new Map(Object.entries({
   street:'st',st:'st',avenue:'ave',ave:'ave',road:'rd',rd:'rd',drive:'dr',dr:'dr',lane:'ln',ln:'ln',court:'ct',ct:'ct',
@@ -38,19 +39,20 @@ function tokenNorm(x){return DIRECTIONS.get(x)||STREET_SUFFIX.get(x)||ORDINALS.g
 function streetTokens(v){return normText(stripUnit(v)).split(' ').filter(Boolean).map(tokenNorm).filter(x=>!['unit','apt','apartment','suite','ste','#'].includes(x))}
 function parseAddress(address){
   const raw=clean(address,350),parts=raw.split(',').map(x=>x.trim()).filter(Boolean);
-  const zip=(raw.match(/\b\d{5}(?:-\d{4})?\b/)||[])[0]||'';
+  const zip=(raw.match(/\b\d{5}(?:-\d{4})?\s*$/)||[])[0]||'';
   let state='',stateIx=-1;
   for(let i=parts.length-1;i>=1;i--){const m=parts[i].match(/^([A-Za-z]{2})(?:\s+\d{5}(?:-\d{4})?)?$/);if(m){state=m[1].toUpperCase();stateIx=i;break}}
   if(!state){const m=raw.match(/,\s*([A-Za-z]{2})\s+(?:\d{5}(?:-\d{4})?)\b/);if(m)state=m[1].toUpperCase()}
   // Users often paste a full address without commas. Resolve the trailing state/ZIP and, when
   // possible, stop the street at a recognized suffix so city tokens do not poison street matching/cache keys.
   if(!state){const m=raw.match(/\b([A-Za-z]{2})\s+\d{5}(?:-\d{4})?\s*$/);if(m)state=m[1].toUpperCase()}
+  if(state&&!/^(AL|AK|AZ|AR|CA|CO|CT|DE|DC|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|PR|VI|GU|AS|MP)$/.test(state)){state='';stateIx=-1;}
   let street=stripUnit(parts[0]||raw),city='';
-  if(parts.length>=2)city=stateIx>0?parts[stateIx-1]:parts[1];
-  if(parts.length===1&&state&&zip){
-    const tail=new RegExp(`\\s+${state}\\s+${zip.replace('-', '\\-')}\\s*$`,'i'),prefix=stripUnit(raw.replace(tail,'').trim()),words=prefix.split(/\s+/);
+  if(parts.length>=2){city=stateIx>1?parts[stateIx-1]:stateIx===1?'':parts[1];if(stateIx<0&&zip)city=city.replace(/\s+\d{5}(?:-\d{4})?\s*$/,'').trim();if(stateIx<0&&state)city=city.replace(new RegExp('\\s+'+state+'$','i'),'').trim();}
+  if(parts.length===1&&zip){
+    const tail=new RegExp(`\\s+${state?state+'\\s+':''}${zip.replace('-', '\\-')}\\s*$`,'i'),prefix=stripUnit(raw.replace(tail,'').trim()),words=prefix.split(/\s+/);
     const suffixIx=words.findIndex((w,i)=>i>0&&STREET_SUFFIX.has(normText(w)));
-    if(suffixIx>=1)street=words.slice(0,suffixIx+1).join(' ');else street=prefix;
+    if(suffixIx>=1){const end=suffixIx+1;street=words.slice(0,end).join(' ');city=words.slice(end).join(' ');}else street=prefix;
   }
   const toks=streetTokens(street),houseNumber=(toks.find(x=>/^\d+[a-z]?(?:-\d+)?$/.test(x))||'').toLowerCase();
   return {raw,street,city,state,zip,houseNumber,streetTokens:toks.filter(x=>x!==houseNumber)};
@@ -61,15 +63,16 @@ function addressMatchDetails(inputAddress,record={}){
   const a=typeof inputAddress==='string'?parseAddress(inputAddress):inputAddress;
   const b=parseAddress(recordAddress(record));
   if(a.houseNumber&&b.houseNumber&&a.houseNumber!==b.houseNumber)return {score:-100,houseExact:false,streetRatio:0,hardMismatch:'house_number'};
-  const A=new Set(a.streetTokens),B=new Set(b.streetTokens),hit=[...A].filter(x=>B.has(x)).length,streetRatio=A.size&&B.size?hit/Math.max(1,Math.min(A.size,B.size)):0;
+  const A=new Set(a.streetTokens),B=new Set(b.streetTokens),hit=[...A].filter(x=>B.has(x)).length,streetRatio=A.size&&B.size?hit/Math.max(1,Math.max(A.size,B.size)):0;
   const houseExact=!!a.houseNumber&&b.houseNumber===a.houseNumber;
   let score=houseExact?40:0;
   if(A.size)score+=streetRatio>=.95?35:streetRatio>=.8?30:streetRatio>=.6?20:streetRatio>=.4?8:-25;
   const cityA=normText(a.city),cityB=normText(b.city);if(cityA&&cityB)score+=cityA===cityB?10:-14;
   if(a.state&&b.state)score+=a.state===b.state?8:-30;
   if(a.zip&&b.zip)score+=a.zip.slice(0,5)===b.zip.slice(0,5)?7:-25;
-  const hardMismatch=(a.state&&b.state&&a.state!==b.state)||(a.zip&&b.zip&&a.zip.slice(0,5)!==b.zip.slice(0,5));
-  return {score:hardMismatch?-90:score,houseExact,streetRatio,hardMismatch:hardMismatch?'locality':null,parsedInput:a,parsedRecord:b};
+  const streetMismatch=a.streetTokens.length&&b.streetTokens.length&&a.streetTokens.join(' ')!==b.streetTokens.join(' ');
+  const hardMismatch=streetMismatch||(a.state&&b.state&&a.state!==b.state)||(a.zip&&b.zip&&a.zip.slice(0,5)!==b.zip.slice(0,5))||(cityA&&cityB&&cityA!==cityB&&!(a.zip&&b.zip&&a.zip.slice(0,5)===b.zip.slice(0,5)));
+  return {score:hardMismatch?-90:score,houseExact,streetRatio,hardMismatch:streetMismatch?'street':hardMismatch?'locality':null,parsedInput:a,parsedRecord:b};
 }
 function addressMatchScore(inputAddress,record={}){return addressMatchDetails(inputAddress,record).score}
 
@@ -81,9 +84,9 @@ function configs(){
 }
 function mlsBathroomTotal(r){const decimal=num(r.BathroomsTotalDecimal);if(decimal!==null)return decimal;const full=num(r.BathroomsFull),half=num(r.BathroomsHalf);if(full!==null&&half!==null)return full+half*.5;return num(r.BathroomsTotalInteger??r.BathroomsFull)}
 function normMls(r,source){return {source,sourceKey:`mls:${normText(source)}`,sourceType:'MLS / RESO',sourceKind:'authorized_mls',verification:'authorized-listing-feed',listingKey:clean(r.ListingKey||r.ListingId||'',120)||null,address:clean(r.UnparsedAddress||[r.StreetNumber,r.StreetDirPrefix,r.StreetName,r.StreetSuffix,r.StreetDirSuffix].filter(Boolean).join(' '),250)||null,city:clean(r.City,100)||null,state:clean(r.StateOrProvince,40)||null,postalCode:clean(r.PostalCode,20)||null,status:clean(r.StandardStatus||r.MlsStatus,60)||null,listPrice:num(r.ListPrice),salePrice:num(r.ClosePrice),saleDate:r.CloseDate||null,bedrooms:num(r.BedroomsTotal),bathrooms:mlsBathroomTotal(r),squareFootage:num(r.LivingArea),lotSize:num(r.LotSizeSquareFeet),yearBuilt:num(r.YearBuilt),propertyType:clean(r.PropertyType||r.PropertySubType,100)||null,daysOnMarket:num(r.DaysOnMarket),remarks:clean(r.PublicRemarks,1200)||null,latitude:num(r.Latitude),longitude:num(r.Longitude),sourceUpdatedAt:r.ModificationTimestamp||null,retrievedAt:nowIso()}}
-async function queryMls(cfg,filter,top=100){
+async function queryMls(cfg,filter,top=100,order=null){
   const base=cfg.base.replace(/\/$/,''),fields=['ListingKey','ListingId','UnparsedAddress','StreetNumber','StreetDirPrefix','StreetName','StreetSuffix','StreetDirSuffix','City','StateOrProvince','PostalCode','StandardStatus','MlsStatus','ListPrice','ClosePrice','CloseDate','BedroomsTotal','BathroomsTotalInteger','BathroomsFull','BathroomsHalf','LivingArea','LotSizeSquareFeet','YearBuilt','PropertyType','PropertySubType','DaysOnMarket','PublicRemarks','Latitude','Longitude','ModificationTimestamp'].join(','),u=new URL(base+'/Property');
-  u.searchParams.set('$filter',filter);u.searchParams.set('$select',fields);u.searchParams.set('$top',String(top));
+  u.searchParams.set('$filter',filter);u.searchParams.set('$select',fields);u.searchParams.set('$top',String(top));if(order)u.searchParams.set('$orderby',order);
   const r=await fetch(u,{headers:{Authorization:`Bearer ${cfg.token}`,Accept:'application/json'},signal:AbortSignal.timeout(MLS_TIMEOUT_MS)});if(!r.ok)throw new Error(`${cfg.name} returned ${r.status}`);const j=await r.json();return (Array.isArray(j.value)?j.value:[]).map(x=>normMls(x,cfg.name));
 }
 function bestSubject(rows,address){const scored=(rows||[]).map(x=>{const m=addressMatchDetails(address,x);return {...x,addressMatchScore:m.score,_match:m}}).sort((a,b)=>b.addressMatchScore-a.addressMatchScore);const best=scored[0]||null;return best&&best._match.houseExact&&best._match.streetRatio>=.8&&best.addressMatchScore>=60?best:null}
@@ -137,7 +140,7 @@ async function researchRegrid(address){
   return {configured:true,subject:null,error:features.length?'Regrid returned parcels, but none passed Better’s exact house/street and locality checks.':'No Regrid parcel matched this address.',count:features.length,matchScore:picked.matchScore,providerScore:picked.providerScore,candidates:picked.candidates,diagnostic:{status:'no_safe_match',durationMs:elapsed(started),count:features.length,matchScore:picked.matchScore,regridScore:picked.providerScore,queryMode}};
 }
 async function researchRegridNearby(subject){
-  const token=regridToken();if(!token||!Number.isFinite(Number(subject?.latitude))||!Number.isFinite(Number(subject?.longitude)))return {configured:!!token,comps:[],diagnostic:{status:token?'no_coordinates':'not_configured'}};
+  const token=regridToken();if(!token||!validCoordinates(subject?.latitude,subject?.longitude))return {configured:!!token,comps:[],diagnostic:{status:token?'no_coordinates':'not_configured'}};
   const started=Date.now(),u=new URL('https://app.regrid.com/api/v2/parcels/query'),cutoff=new Date(Date.now()-3*365*24*60*60*1000).toISOString().slice(0,10);u.searchParams.set('geojson',JSON.stringify({type:'Point',coordinates:[Number(subject.longitude),Number(subject.latitude)]}));u.searchParams.set('radius',String(REGRID_NEARBY_RADIUS_METERS));u.searchParams.set('fields[saleprice][gt]','0');u.searchParams.set('fields[saledate][gte]',cutoff);u.searchParams.set('limit',String(REGRID_NEARBY_LIMIT));u.searchParams.set('return_geometry','false');u.searchParams.set('return_custom','false');u.searchParams.set('return_matched_buildings','false');u.searchParams.set('return_matched_addresses','false');u.searchParams.set('return_enhanced_ownership','false');u.searchParams.set('return_zoning','false');
   const j=await regridFetch(u,token),features=j?.parcels?.features||j?.features||[],seen=new Set(),comps=[];
   for(const f of features){const r=normRegrid(f);if(!r.salePrice||!r.saleDate||!r.address)continue;if(subject.llUuid&&r.llUuid===subject.llUuid)continue;const key=`${normText(r.address)}|${r.salePrice}|${String(r.saleDate).slice(0,10)}`;if(seen.has(key))continue;seen.add(key);r.distanceMiles=hav(subject.latitude,subject.longitude,r.latitude,r.longitude);r.source='Regrid recorded sale';r.sourceKey='regrid';r.sourceType='County / parcel records';r.verification='recorded-sale';comps.push(r)}
@@ -158,8 +161,8 @@ function evidenceDateGrounded(value,text){
   const d=new Date(value),raw=normText(text);if(!Number.isFinite(d.getTime())||!raw)return false;
   const year=d.getUTCFullYear(),yy=String(year).slice(-2),month=d.getUTCMonth()+1,day=d.getUTCDate(),months=['january','february','march','april','may','june','july','august','september','october','november','december'],abbr=months[month-1].slice(0,3);
   const yearOk=raw.includes(String(year))||new RegExp(`(?:^|\\D)${yy}(?:\\D|$)`).test(raw);if(!yearOk)return false;
-  const numericMdy=new RegExp(`\\b0?${month}[-/ .]0?${day}[-/ .](?:${year}|${yy})\\b`),numericDmy=new RegExp(`\\b0?${day}[-/ .]0?${month}[-/ .](?:${year}|${yy})\\b`),wordy=new RegExp(`\\b(?:${months[month-1]}|${abbr})\\s+0?${day}(?:st|nd|rd|th)?(?:\\s+|,\\s*)(?:${year}|${yy})\\b`),wordyReverse=new RegExp(`\\b0?${day}(?:st|nd|rd|th)?\\s+(?:${months[month-1]}|${abbr})(?:\\s+|,\\s*)(?:${year}|${yy})\\b`);
-  return numericMdy.test(raw)||numericDmy.test(raw)||wordy.test(raw)||wordyReverse.test(raw);
+  const numericIso=new RegExp(`\\b${year}[-/ .]0?${month}[-/ .]0?${day}\\b`),numericMdy=new RegExp(`\\b0?${month}[-/ .]0?${day}[-/ .](?:${year}|${yy})\\b`),numericDmy=new RegExp(`\\b0?${day}[-/ .]0?${month}[-/ .](?:${year}|${yy})\\b`),wordy=new RegExp(`\\b(?:${months[month-1]}|${abbr})\\s+0?${day}(?:st|nd|rd|th)?(?:\\s+|,\\s*)(?:${year}|${yy})\\b`),wordyReverse=new RegExp(`\\b0?${day}(?:st|nd|rd|th)?\\s+(?:${months[month-1]}|${abbr})(?:\\s+|,\\s*)(?:${year}|${yy})\\b`);
+  return numericIso.test(raw)||numericMdy.test(raw)||numericDmy.test(raw)||wordy.test(raw)||wordyReverse.test(raw);
 }
 function webReliability(kind){return ({county_assessor:98,public_record:92,broker_listing:86,real_estate_portal:72,other:55})[kind]||55}
 function sourceTier(kind){return ({authorized_mls:4,county_assessor:4,public_record:3,broker_listing:3,real_estate_portal:2,other:1})[kind]||1}
@@ -189,13 +192,13 @@ function evidenceTextGrounded(field,value,text){
 }
 function compEvidenceGrounded(comp){
   const text=clean(comp?.evidenceText,420),p=parseAddress(comp?.address||'');if(!text||!p.houseNumber||!p.streetTokens.length)return false;
-  const n=normText(text),streetHits=p.streetTokens.filter(t=>n.split(' ').includes(t)).length;
-  const addressOk=n.includes(p.houseNumber)&&streetHits>=Math.min(2,p.streetTokens.length);
-  const priceOk=evidenceMoneyGrounded(Number(comp.salePrice),text),dateOk=evidenceDateGrounded(comp.saleDate,text);
+  const tokens=normText(text).split(' ').map(tokenNorm),addressTokens=[p.houseNumber,...p.streetTokens];
+  const addressOk=tokens.some((_,i)=>addressTokens.every((token,j)=>tokens[i+j]===token));
+  const priceOk=evidenceMoneyGrounded(Number(comp.salePrice),text),dateOk=evidenceDateGrounded(comp.saleDate,text)&&new Date(comp.saleDate).getTime()<=Date.now();
   return addressOk&&priceOk&&dateOk;
 }
 function distanceEvidenceGrounded(distance,text){if(distance===null||distance===undefined||distance==='')return false;const n=Number(distance);if(!Number.isFinite(n)||n<0||n>100)return false;const raw=clean(text,220).replace(/,/g,'');return [...raw.matchAll(/\b\d+(?:\.\d+)?\b/g)].some(m=>Math.abs(Number(m[0])-n)<.011)}
-async function researchWeb(address,{needFacts=true,needComps=true,subject=null,allowedDomains=null,avoidDomains=[],passLabel='general',compSeeds=[]}={}){
+async function researchWeb(address,{needFacts=true,needComps=true,subject=null,allowedDomains=null,avoidDomains=[],passLabel='general',compSeeds=[],missingFields=[]}={}){
   const key=clean(process.env.OPENAI_API_KEY,3000);if(!key||(!needFacts&&!needComps))return {configured:!!key,skipped:true,facts:null,factEvidence:[],conditionEvidence:[],comps:[],sources:[],marketContext:[],diagnostic:{status:key?'not_needed':'not_configured'}};
   const started=Date.now();
   const fieldEnum=['bedrooms','bathrooms','squareFootage','yearBuilt','propertyType','lastSalePrice','lastSaleDate','lotSizeSqFt','annualTaxes','assessedValue','rentEstimate','currentListPrice','parcelNumber','zoning','roadAccess','utilities','floodZone'];
@@ -212,6 +215,7 @@ async function researchWeb(address,{needFacts=true,needComps=true,subject=null,a
     'You are the production property-evidence researcher for Better Real Estate. Research ONLY the exact full address supplied. Accuracy, cross-source corroboration, and provenance matter more than speed.',
     `Research pass: ${passLabel}. Do not stop after the first usable page. Deliberately seek multiple independent exact-address sources when they exist.`,
     Array.isArray(avoidDomains)&&avoidDomains.length?`INDEPENDENCE TARGET: Prefer sources outside these already-seen domains/source families when credible alternatives exist: ${avoidDomains.slice(0,12).join(', ')}. Do not force a weaker source merely to be different.`:'',
+    missingFields.length?`Prioritize unresolved exact-property core fields in this pass: ${missingFields.join(', ')}. Seek independent evidence and preserve disagreement.`:'',
     'Use the hosted public web-search tool only; do not scrape websites or bypass access controls. Run multiple targeted searches when needed and inspect the exact-address result, not only generic snippets.',
     needFacts?'SUBJECT SEARCH PLAN: search the exact quoted address repeatedly with targeted variants for beds baths sqft year built property type, tax/assessor/public record, current or recent listing, and last sale. Inspect exact-address pages from major real-estate portals, brokerage/listing pages, county/assessor/tax/public-record sources, and other credible surfaced pages. Seek at least two independent exact-address sources for each core fact when available and actively look for disagreement.':'Subject facts are already sufficiently established; do not spend search effort collecting them.',
     needComps?'COMP SEARCH PLAN: run multiple targeted searches for recent SOLD/CLOSED comparable properties near the subject, including exact-address sold pages and nearby sold/comparable tables on major real-estate portals and brokerage sites. Prefer the same property type, similar living area for houses or similar parcel acreage/zoning/access/utilities for land, nearby location, and sales within 18 months. Return several credible candidates rather than stopping at the first few. Exclude active/pending/list prices from ARV evidence. If candidate comp addresses are supplied below, deliberately search those exact addresses on independent sources to corroborate close price/date while also finding additional strong candidates.':'This is a subject-facts-only pass: return soldComps as an empty array. Do not search sold comps in this pass.',
@@ -227,9 +231,9 @@ async function researchWeb(address,{needFacts=true,needComps=true,subject=null,a
     'Do not invent coordinates, distances, values, repair scope, close prices, close dates, source URLs or citations. Return fewer rows rather than uncertain rows.'
   ].filter(Boolean).join('\n'),input:`Exact subject property: "${address}"\nRequested evidence: ${requested.join('; ')}${subject?`\nKnown subject context (search targeting only, not proof): ${JSON.stringify({bedrooms:subject.bedrooms,bathrooms:subject.bathrooms,squareFootage:subject.squareFootage,yearBuilt:subject.yearBuilt,propertyType:subject.propertyType,lotSizeSqFt:subject.lotSizeSqFt,zoning:subject.zoning,roadAccess:subject.roadAccess,utilities:subject.utilities})}`:''}${Array.isArray(compSeeds)&&compSeeds.length?`\nCandidate sold-comp addresses to corroborate on independent sources: ${compSeeds.slice(0,8).join(' | ')}`:''}\nReturn only evidence tied to URLs actually consulted by web search.`,text:{format:{type:'json_schema',name:'better_property_web_research',schema,strict:true}},max_output_tokens:needFacts?7000:6000};
   const r=await fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:`Bearer ${key}`,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(needComps&&!needFacts?WEB_COMP_TIMEOUT_MS:WEB_FACT_TIMEOUT_MS)});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(`Web research failed (${r.status}): ${clean(j?.error?.message||'unknown error',180)}`);let parsed=null;try{parsed=JSON.parse(extractText(j))}catch{};const sources=webSources(j);if(!parsed)return {configured:true,facts:null,factEvidence:[],conditionEvidence:[],comps:[],sources,error:j.status==='incomplete'?`Property research output was incomplete (${j.incomplete_details?.reason||'unknown reason'}); earlier accepted facts are preserved.`:'Web research returned no structured evidence.',diagnostic:{status:j.status==='incomplete'?'incomplete_output':'no_structured_output',responseStatus:j.status||null,incompleteReason:j.incomplete_details?.reason||null,durationMs:elapsed(started),sourceCount:sources.length}};
-  const factEvidence=(parsed.factEvidence||[]).filter(x=>urlWasActuallySearched(x.sourceUrl,sources)).map(x=>{const match=addressMatchDetails(address,{address:x.subjectAddress});const value=x.field==='bathrooms'&&bathroomEvidenceTotal(x.evidenceText)!==null?bathroomEvidenceTotal(x.evidenceText):['propertyType','lastSaleDate','parcelNumber','zoning','roadAccess','utilities','floodZone'].includes(x.field)?clean(x.textValue,120):num(x.numberValue);return {field:x.field,value,subjectAddress:clean(x.subjectAddress,250),source:`Web · ${clean(x.sourceName,80)||'source'}`,sourceKey:`web:${(()=>{try{return new URL(x.sourceUrl).hostname.replace(/^www\./,'').toLowerCase()}catch{return clean(x.sourceName,80).toLowerCase()}})()}`,sourceType:'Public web',sourceKind:x.sourceKind,reliability:webReliability(x.sourceKind),tier:sourceTier(x.sourceKind),sourceUrl:x.sourceUrl,pageTitle:clean(x.pageTitle,180),evidenceText:clean(x.evidenceText,320),verification:'web-source-specific',addressMatchScore:match.score,retrievedAt:nowIso()}}).filter(x=>x.value!==null&&x.value!==undefined&&x.value!==''&&x.addressMatchScore>=60&&evidenceTextGrounded(x.field,x.value,x.evidenceText));
+  const factEvidence=(parsed.factEvidence||[]).filter(x=>urlWasActuallySearched(x.sourceUrl,sources)).map(x=>{const match=addressMatchDetails(address,{address:x.subjectAddress});const value=x.field==='bathrooms'&&bathroomEvidenceTotal(x.evidenceText)!==null?bathroomEvidenceTotal(x.evidenceText):['propertyType','lastSaleDate','parcelNumber','zoning','roadAccess','utilities','floodZone'].includes(x.field)?clean(x.textValue,120):num(x.numberValue);return {field:x.field,value,subjectAddress:clean(x.subjectAddress,250),source:`Web · ${clean(x.sourceName,80)||'source'}`,sourceKey:`web:${(()=>{try{return new URL(x.sourceUrl).hostname.replace(/^www\./,'').toLowerCase()}catch{return clean(x.sourceName,80).toLowerCase()}})()}`,sourceType:'Public web',sourceKind:x.sourceKind,reliability:webReliability(x.sourceKind),tier:sourceTier(x.sourceKind),sourceUrl:x.sourceUrl,pageTitle:clean(x.pageTitle,180),evidenceText:clean(x.evidenceText,320),verification:'web-source-specific',addressMatchScore:match.houseExact&&!match.hardMismatch?match.score:-100,retrievedAt:nowIso()}}).filter(x=>x.value!==null&&x.value!==undefined&&x.value!==''&&x.addressMatchScore>=60&&evidenceTextGrounded(x.field,x.value,x.evidenceText));
   const facts={};for(const f of factEvidence){if(facts[f.field]===undefined)facts[f.field]=f.value}
-  const conditionEvidence=(parsed.conditionEvidence||[]).filter(x=>urlWasActuallySearched(x.sourceUrl,sources)).map(x=>{const match=addressMatchDetails(address,{address:x.subjectAddress});return {summary:clean(x.summary,240),subjectAddress:clean(x.subjectAddress,250),source:`Web · ${clean(x.sourceName,80)||'source'}`,sourceKey:`web:${(()=>{try{return new URL(x.sourceUrl).hostname.replace(/^www\./,'').toLowerCase()}catch{return 'unknown'}})()}`,sourceKind:x.sourceKind,sourceUrl:x.sourceUrl,evidenceText:clean(x.evidenceText,360),reliability:webReliability(x.sourceKind),addressMatchScore:match.score,retrievedAt:nowIso()}}).filter(x=>x.summary&&x.evidenceText&&x.addressMatchScore>=60);
+  const conditionEvidence=(parsed.conditionEvidence||[]).filter(x=>urlWasActuallySearched(x.sourceUrl,sources)).map(x=>{const match=addressMatchDetails(address,{address:x.subjectAddress});return {summary:clean(x.summary,240),subjectAddress:clean(x.subjectAddress,250),source:`Web · ${clean(x.sourceName,80)||'source'}`,sourceKey:`web:${(()=>{try{return new URL(x.sourceUrl).hostname.replace(/^www\./,'').toLowerCase()}catch{return 'unknown'}})()}`,sourceKind:x.sourceKind,sourceUrl:x.sourceUrl,evidenceText:clean(x.evidenceText,360),reliability:webReliability(x.sourceKind),addressMatchScore:match.houseExact&&!match.hardMismatch?match.score:-100,retrievedAt:nowIso()}}).filter(x=>x.summary&&x.evidenceText&&x.addressMatchScore>=60);
   const comps=(parsed.soldComps||[]).filter(x=>urlWasActuallySearched(x.sourceUrl,sources)&&compEvidenceGrounded(x)).map(x=>{const d=distanceEvidenceGrounded(x.distanceMiles,x.distanceEvidenceText)?Number(x.distanceMiles):null;const le=clean(x.landEvidenceText,700),lot=evidenceNumberGrounded('lotSizeSqFt',x.lotSizeSqFt,le)?num(x.lotSizeSqFt):null,landFields=Object.fromEntries(['zoning','roadAccess','utilities'].map(k=>[k,x[k]&&normText(le).includes(normText(x[k]))?clean(x[k],120):null]));return {...x,...landFields,propertyType:require('./landAnalysis').land(x.propertyType)&&!require('./landAnalysis').land(le)?null:x.propertyType,lotSizeSqFt:lot,landEvidenceText:le,distanceMiles:d,distanceVerification:d!==null?'Source-reported exact comparable distance':null,source:`Web · ${clean(x.sourceName,80)||'source'}`,sourceKey:`web:${(()=>{try{return new URL(x.sourceUrl).hostname.replace(/^www\./,'').toLowerCase()}catch{return 'unknown'}})()}`,sourceType:'Public web',sourceKind:x.sourceKind,sourceFamily:evidenceSourceFamily({sourceKey:`web:${(()=>{try{return new URL(x.sourceUrl).hostname.replace(/^www\./,'').toLowerCase()}catch{return 'unknown'}})()}`}),reliability:webReliability(x.sourceKind),verification:'web-corroborated',evidenceText:clean(x.evidenceText,420),distanceEvidenceText:clean(x.distanceEvidenceText,220),retrievedAt:nowIso()}});
   const marketContext=(parsed.marketContext||[]).filter(x=>urlWasActuallySearched(x.sourceUrl,sources));
   return {configured:true,facts,factEvidence,conditionEvidence,comps,marketContext,notes:parsed.notes||[],sources,error:null,diagnostic:{status:'complete',durationMs:elapsed(started),sourceCount:sources.length,factRows:factEvidence.length,returnedFactRows:(parsed.factEvidence||[]).length,rejectedFactRows:(parsed.factEvidence||[]).length-factEvidence.length,conditionRows:conditionEvidence.length,soldComps:comps.length,sourceReportedDistances:comps.filter(x=>x.distanceMiles!==null).length,mode:{needFacts,needComps},passLabel,domainFiltered:Boolean(allowedDomains&&allowedDomains.length)}};
@@ -246,26 +250,28 @@ function resolveField(field,evidence){
   let verified=false,corroborated=false;
   // Strong record/feed/broker agreement is Verified. Three or more grounded exact-address portal
   // sources may establish a Corroborated value without pretending that syndicated portal data is a public record.
-  if(!runner)verified=independent>=2&&win.maxTier>=3;
-  else if(independent>=2&&win.maxTier>=3&&win.weight>=runner.weight*1.30)verified=true;
-  else if(independent>=3&&win.maxTier>=3&&win.weight>=runner.weight*1.45)verified=true;
-  if(!verified){if(!runner)corroborated=independent>=2&&win.maxTier>=2;else corroborated=independent>=3&&win.maxTier>=2&&win.weight>=runner.weight*1.50}
+  if(!runner){
+    verified=independent>=2&&win.maxTier>=3;
+    corroborated=!verified&&independent>=2&&win.maxTier>=2;
+  }
   const established=verified||corroborated,value=established?win.value:null,recordedValue=win.value;
   const status=verified?(runner?'verified_with_conflict':'verified'):corroborated?(runner?'corroborated_with_conflict':'corroborated'):(runner?'conflicting':'recorded');
   const confidence=verified?(independent>=3&&win.maxTier>=3?'High':'Moderate'):corroborated?'Moderate':'Low';
   return {field,value,recordedValue,status,confidence,sources:win.items.map(evidenceLabel),alternatives:groups.slice(1).map(g=>({value:g.value,sources:g.items.map(evidenceLabel)})),raw:items.map(evidenceLabel),independentSources:independent,winningTier:win.maxTier,verified,corroborated};
 }
 
-function resolveAuxiliaryFacts(web,mlsSubjects=[]){
+function resolveAuxiliaryFacts(web,mlsSubjects=[],regridSubject=null){
   const fields=['lastSalePrice','lastSaleDate','lotSizeSqFt','annualTaxes','assessedValue','rentEstimate','currentListPrice','parcelNumber','zoning','roadAccess','utilities','floodZone'],out={};
   for(const field of fields){
     const rows=(web?.factEvidence||[]).filter(x=>x.field===field).map(x=>({value:x.value,source:x.source,sourceKey:x.sourceKey,sourceType:x.sourceType,sourceKind:x.sourceKind,sourceUrl:x.sourceUrl,reliability:x.reliability,tier:evidenceTier(x)}));
     for(const m of mlsSubjects){const v=field==='lotSizeSqFt'?m.lotSize:field==='currentListPrice'?m.listPrice:field==='lastSalePrice'?m.salePrice:field==='lastSaleDate'?m.saleDate:null;if(v!==null&&v!==undefined)rows.push({value:v,source:m.source,sourceKey:m.sourceKey,sourceKind:'authorized_mls',reliability:100,tier:4});}
+    const parcelField={lastSalePrice:'salePrice',lastSaleDate:'saleDate',lotSizeSqFt:'lotSize',annualTaxes:'taxAmount',assessedValue:'assessedValue',parcelNumber:'parcelId',zoning:'zoning'}[field];
+    if(parcelField&&regridSubject&&validFieldValue(field,regridSubject[parcelField]))rows.push({value:regridSubject[parcelField],source:'Regrid',sourceKey:'regrid',sourceType:'County / parcel records',sourceKind:'public_record',sourceUrl:regridSubject.sourceRecordUrl||null,reliability:90,tier:3});
     if(!rows.length){out[field]={field,value:null,status:'missing',sources:[]};continue}
     const r=resolveField(field,rows);out[field]=r;
     // Auxiliary investor context may be shown as Recorded from one grounded exact-address source;
     // it is never promoted into core verified property truth unless corroborated by resolveField.
-    if(r.value===null&&r.recordedValue!==null&&r.recordedValue!==undefined)out[field]={...r,value:r.recordedValue,status:r.status==='conflicting'?'conflicting':'recorded'};
+    if(r.status==='recorded'&&r.value===null&&r.recordedValue!==null&&r.recordedValue!==undefined)out[field]={...r,value:r.recordedValue,status:r.status==='conflicting'?'conflicting':'recorded'};
   }
   return out;
 }
@@ -280,11 +286,11 @@ function rankWebCompsForVerification(subject,comps){
   return (comps||[]).filter(x=>x?.address&&Number(x.salePrice)>0&&x.saleDate).map((x,i)=>{let score=0;const ct=normPropertyType(x.propertyType);if(st&&ct&&st===ct)score+=30;if(ss&&Number(x.squareFootage)){const d=Math.abs(Number(x.squareFootage)-ss)/ss;score+=d<=.15?25:d<=.30?15:d<=.50?5:0}if(sb&&Number(x.bedrooms))score+=Math.max(0,10-Math.abs(Number(x.bedrooms)-sb)*5);if(sba&&Number(x.bathrooms))score+=Math.max(0,10-Math.abs(Number(x.bathrooms)-sba)*4);const age=(now-new Date(x.saleDate).getTime())/86400000;if(Number.isFinite(age))score+=age<=180?20:age<=365?15:age<=548?8:0;return {...x,_verifyRank:score,_originalIndex:i}}).sort((a,b)=>b._verifyRank-a._verifyRank||a._originalIndex-b._originalIndex);
 }
 async function verifyWebCompDistances(subject,comps){
-  const token=regridToken(),rows=rankWebCompsForVerification(subject,comps).slice(0,8),already=rows.filter(x=>Number.isFinite(Number(x.distanceMiles))).length;if(!token)return {comps:rows,diagnostic:{status:already?'source_reported_only':'not_configured',checked:0,verified:already,sourceReported:already}};
-  if(!Number.isFinite(Number(subject?.latitude))||!Number.isFinite(Number(subject?.longitude)))return {comps:rows,diagnostic:{status:'no_subject_coordinates',checked:0,verified:0}};
+  const token=regridToken(),rows=rankWebCompsForVerification(subject,comps).slice(0,8),already=rows.filter(x=>num(x.distanceMiles)!==null).length;if(!token)return {comps:rows,diagnostic:{status:already?'source_reported_only':'not_configured',checked:0,verified:already,sourceReported:already}};
+  if(!validCoordinates(subject?.latitude,subject?.longitude))return {comps:rows,diagnostic:{status:'no_subject_coordinates',checked:0,verified:0}};
   let checked=0,verified=already;for(const row of rows){
-    if(Number.isFinite(Number(row.distanceMiles)))continue;
-    try{const p=parseAddress(row.address);if(!p.houseNumber||!p.street)continue;const u=new URL('https://app.regrid.com/api/v2/parcels/address');u.searchParams.set('query',p.street);if(p.state)u.searchParams.set('path',`/us/${p.state.toLowerCase()}`);u.searchParams.set('limit','1');u.searchParams.set('return_geometry','false');u.searchParams.set('return_custom','false');u.searchParams.set('return_matched_buildings','false');u.searchParams.set('return_matched_addresses','false');u.searchParams.set('return_enhanced_ownership','false');u.searchParams.set('return_zoning','false');checked++;const j=await regridFetch(u,token),features=j?.parcels?.features||j?.features||[],pick=selectRegridFeature(features,row.address);if(pick.subject&&Number.isFinite(Number(pick.subject.latitude))&&Number.isFinite(Number(pick.subject.longitude))){row.distanceMiles=hav(subject.latitude,subject.longitude,pick.subject.latitude,pick.subject.longitude);row.distanceVerification='Regrid exact-address parcel coordinate';verified++;}}
+    if(num(row.distanceMiles)!==null)continue;
+    try{const p=parseAddress(row.address);if(!p.houseNumber||!p.street)continue;const u=new URL('https://app.regrid.com/api/v2/parcels/address');u.searchParams.set('query',p.street);if(p.state)u.searchParams.set('path',`/us/${p.state.toLowerCase()}`);u.searchParams.set('limit','1');u.searchParams.set('return_geometry','false');u.searchParams.set('return_custom','false');u.searchParams.set('return_matched_buildings','false');u.searchParams.set('return_matched_addresses','false');u.searchParams.set('return_enhanced_ownership','false');u.searchParams.set('return_zoning','false');checked++;const j=await regridFetch(u,token),features=j?.parcels?.features||j?.features||[],pick=selectRegridFeature(features,row.address);if(pick.subject&&validCoordinates(pick.subject.latitude,pick.subject.longitude)){row.distanceMiles=hav(subject.latitude,subject.longitude,pick.subject.latitude,pick.subject.longitude);row.distanceVerification='Regrid exact-address parcel coordinate';verified++;}}
     catch(e){row.distanceVerificationError=clean(e.message,120)}
   }
   return {comps:rows.map(({_verifyRank,_originalIndex,...x})=>x),diagnostic:{status:verified?'complete':'no_verified_distances',checked,verified,sourceReported:already,candidatesConsidered:Math.min(8,(comps||[]).length)}};
@@ -300,7 +306,7 @@ function resolveSubjectEvidence({mlsSubject=null,mlsSubjects=[],regridSubject=nu
   const addressScore=Math.max(...identitySources.map(x=>Number(x.addressMatchScore)).filter(Number.isFinite),-Infinity),matched=Number.isFinite(addressScore)&&addressScore>=55&&identitySources.some(x=>addressMatchDetails(address,x).houseExact&&addressMatchDetails(address,x).streetRatio>=.8&&!addressMatchDetails(address,x).hardMismatch);
   const valuationCore=Boolean(subject.squareFootage&&subject.propertyType&&(subject.bedrooms!==null||subject.bathrooms!==null||subject.yearBuilt!==null));
   const confidence=matched&&verifiedCore>=4?'High':matched&&resolvedCore>=3?'Moderate':'Low';
-  return {subject,fieldEvidence,auxiliaryFacts:resolveAuxiliaryFacts(web,normalizedMls),conflicts,identity:{addressMatched:matched,addressMatchScore:Number.isFinite(addressScore)?addressScore:null,resolvedCoreFields:resolvedCore,verifiedCoreFields:verifiedCore,corroboratedCoreFields:corroboratedCore,confidence,sufficientForValuation:matched&&resolvedCore>=3&&valuationCore,sourceCount:identitySources.length,webIdentitySources:webIdentity.length}};
+  return {subject,fieldEvidence,auxiliaryFacts:resolveAuxiliaryFacts(web,normalizedMls,regridSubject&&addressMatchScore(address,regridSubject)>=60?regridSubject:null),conflicts,identity:{addressMatched:matched,addressMatchScore:Number.isFinite(addressScore)?addressScore:null,resolvedCoreFields:resolvedCore,verifiedCoreFields:verifiedCore,corroboratedCoreFields:corroboratedCore,confidence,sufficientForValuation:matched&&resolvedCore>=3&&valuationCore,sourceCount:identitySources.length,webIdentitySources:webIdentity.length}};
 }
 
 function dedupeComps(rows,subject){
@@ -328,12 +334,26 @@ function dedupeComps(rows,subject){
   return [...seen.values()];
 }
 async function researchMlsSource(cfg,address,parsed){
-  const started=Date.now();try{
-    const clauses=[];if(parsed.street)clauses.push(`contains(tolower(UnparsedAddress),'${esc(parsed.street.toLowerCase())}')`);if(parsed.city)clauses.push(`tolower(City) eq '${esc(parsed.city.toLowerCase())}'`);if(parsed.state)clauses.push(`StateOrProvince eq '${esc(parsed.state.toUpperCase())}'`);
-    const rows=await queryMls(cfg,clauses.join(' and '),20),subject=bestSubject(rows,address),comps=[];
-    if(subject){const c=[];if(subject.city)c.push(`tolower(City) eq '${esc(subject.city.toLowerCase())}'`);if(subject.state)c.push(`StateOrProvince eq '${esc(subject.state.toUpperCase())}'`);c.push(`StandardStatus eq 'Closed'`);for(const x of await queryMls(cfg,c.join(' and '),100)){if(x.listingKey&&x.listingKey===subject.listingKey)continue;x.distanceMiles=hav(subject.latitude,subject.longitude,x.latitude,x.longitude);if(x.salePrice)comps.push(x)}}
-    return {subject,comps,diagnostic:{status:subject?'matched':'no_subject_match',durationMs:elapsed(started),subjectRows:rows.length,closedSales:comps.length}};
+  const started=Date.now();let rows=[],subject=null;
+  const locality=[];if(parsed.city)locality.push(`tolower(City) eq '${esc(parsed.city.toLowerCase())}'`);if(parsed.state)locality.push(`StateOrProvince eq '${esc(parsed.state.toUpperCase())}'`);
+  try{
+    const clauses=[...locality];if(parsed.street)clauses.unshift(`contains(tolower(UnparsedAddress),'${esc(parsed.street.toLowerCase())}')`);
+    rows=await queryMls(cfg,clauses.join(' and '),20);subject=bestSubject(rows,address);
+    // Retry using street number and locality when a provider spells the street differently.
+    if(!subject&&parsed.houseNumber&&locality.length){
+      const fallback=await queryMls(cfg,[`StreetNumber eq '${esc(parsed.houseNumber)}'`,...locality].join(' and '),100);
+      rows=[...rows,...fallback];subject=bestSubject(rows,address);
+    }
   }catch(e){return {subject:null,comps:[],error:clean(e.name==='TimeoutError'?`Timed out after ${Math.round(MLS_TIMEOUT_MS/1000)} seconds.`:e.message,180),diagnostic:{status:'error',durationMs:elapsed(started),error:clean(e.message,140)}}}
+  const comps=[];
+  if(subject){
+    try{
+      const c=[];if(subject.city)c.push(`tolower(City) eq '${esc(subject.city.toLowerCase())}'`);if(subject.state)c.push(`StateOrProvince eq '${esc(subject.state.toUpperCase())}'`);c.push("StandardStatus eq 'Closed'");
+      let closed;try{closed=await queryMls(cfg,c.join(' and '),100,'CloseDate desc')}catch(e){if(e.name==='TimeoutError')throw e;closed=await queryMls(cfg,c.join(' and '),100)}
+      for(const x of closed){if(x.listingKey&&x.listingKey===subject.listingKey)continue;x.distanceMiles=hav(subject.latitude,subject.longitude,x.latitude,x.longitude);if(x.salePrice)comps.push(x)}
+    }catch(e){return {subject,comps,error:clean(e.message,180),diagnostic:{status:'matched_comp_error',durationMs:elapsed(started),subjectRows:rows.length,error:clean(e.message,140)}}}
+  }
+  return {subject,comps,diagnostic:{status:subject?'matched':'no_subject_match',durationMs:elapsed(started),subjectRows:rows.length,closedSales:comps.length}};
 }
 
 function combineWebResults(...passes){
@@ -347,7 +367,7 @@ function combineWebResults(...passes){
   }
   return {configured:valid.some(x=>x.configured),skipped:!valid.length,factEvidence:facts,conditionEvidence:conditions,comps,sources:[...new Set(valid.flatMap(x=>x.sources||[]))],marketContext,notes:valid.flatMap(x=>x.notes||[]),passes:valid.map(x=>x.diagnostic||{})};
 }
-function establishedCoreCount(resolved){return ['bedrooms','bathrooms','squareFootage','yearBuilt','propertyType'].filter(f=>['verified','verified_with_conflict','corroborated','corroborated_with_conflict'].includes(resolved?.fieldEvidence?.[f]?.status)).length}
+function establishedCoreCount(resolved){return ['bedrooms','bathrooms','squareFootage','yearBuilt','propertyType'].filter(f=>['verified','corroborated'].includes(resolved?.fieldEvidence?.[f]?.status)).length}
 function regridCoverageError(e){return Number(e?.status)===403&&/trial|coverage|included|area|plan/i.test(String(e?.message||''))}
 
 async function researchFresh(address,{onProgress=null}={}){
@@ -369,7 +389,7 @@ async function researchFresh(address,{onProgress=null}={}){
   let webSecondary=null;
   if(process.env.OPENAI_API_KEY&&(establishedCoreCount(resolved)<5||!resolved.identity?.addressMatched)&&diagnostics.webPasses<MAX_WEB_PASSES){
     const seenFactDomains=[...new Set((combinedWeb.factEvidence||[]).map(x=>String(x.sourceKey||'').replace(/^web:/,'')).filter(Boolean))];
-    try{webSecondary=await researchWeb(address,{needFacts:true,needComps:false,allowedDomains:null,avoidDomains:seenFactDomains,passLabel:'subject-independent-property-and-public-record-sources',subject:resolved.subject});diagnostics.webPasses++;}
+    try{webSecondary=await researchWeb(address,{needFacts:true,needComps:false,allowedDomains:null,avoidDomains:seenFactDomains,passLabel:'subject-independent-property-and-public-record-sources',subject:resolved.subject,missingFields:['bedrooms','bathrooms','squareFootage','yearBuilt','propertyType'].filter(f=>!['verified','corroborated'].includes(resolved.fieldEvidence?.[f]?.status))});diagnostics.webPasses++;}
     catch(e){errors.push({source:'Better Web Research · independent subject pass',error:clean(e.message,180)});}
     if(webSecondary?.error)errors.push({source:'Better Web Research · independent subject facts',error:clean(webSecondary.error,180)});
     combinedWeb=combineWebResults(webPrimary,webSecondary);resolved=resolveSubjectEvidence({mlsSubjects,regridSubject:regrid.subject,web:combinedWeb,address});
@@ -389,7 +409,7 @@ async function researchFresh(address,{onProgress=null}={}){
     combinedWeb=combineWebResults(webPrimary,webSecondary,webCompDeep);resolved=resolveSubjectEvidence({mlsSubjects,regridSubject:regrid.subject,web:combinedWeb,address});compSubject=comparisonSubject(resolved);
     comps=dedupeComps([...deterministicComps,...combinedWeb.comps],compSubject);compAnalysis=intelligence.analyzeComps(compSubject,comps);
   }
-  if(subjectLocated&&process.env.OPENAI_API_KEY&&!compAnalysis.valuationReady&&diagnostics.webPasses<MAX_WEB_PASSES&&combinedWeb.comps.length&&(!compAnalysis.indicativeReady||Number(compAnalysis.sourceDiversity||0)<2)){
+  if(subjectLocated&&process.env.OPENAI_API_KEY&&!compAnalysis.valuationReady&&diagnostics.webPasses<MAX_WEB_PASSES&&(!compAnalysis.indicativeReady||Number(compAnalysis.sourceDiversity||0)<2)){
     await progress('web_comps_corroborate',72,'Cross-checking the strongest sold comps on independent real-estate sources.');
     const seeds=rankWebCompsForVerification(compSubject,combinedWeb.comps).slice(0,8).map(x=>x.address).filter(Boolean),domains=independentCompDomains(combinedWeb);
     try{webCompCorroborate=await researchWeb(address,{needFacts:false,needComps:true,subject:compSubject,allowedDomains:domains,passLabel:'sold-comps-independent-corroboration',compSeeds:seeds});diagnostics.webPasses++;}
@@ -398,7 +418,7 @@ async function researchFresh(address,{onProgress=null}={}){
     comps=dedupeComps([...deterministicComps,...combinedWeb.comps],compSubject);compAnalysis=intelligence.analyzeComps(compSubject,comps);
   }
   // Regrid distance verification is strictly optional. Never spend extra Regrid calls after a coverage failure.
-  if(combinedWeb.comps.length&&regridToken()&&!regrid.coverageUnavailable&&regrid.diagnostic?.status!=='coverage_unavailable'&&Number.isFinite(Number(compSubject?.latitude))&&Number.isFinite(Number(compSubject?.longitude))){
+  if(combinedWeb.comps.length&&regridToken()&&!regrid.coverageUnavailable&&regrid.diagnostic?.status!=='coverage_unavailable'&&validCoordinates(compSubject?.latitude,compSubject?.longitude)){
     try{const dv=await verifyWebCompDistances(compSubject,combinedWeb.comps);combinedWeb.comps=dv.comps;diagnostics.stages.distanceVerification=dv.diagnostic;comps=dedupeComps([...deterministicComps,...combinedWeb.comps],compSubject);compAnalysis=intelligence.analyzeComps(compSubject,comps);}catch(e){limitations.push({source:'Comp distance verification',error:'Optional parcel-based distance verification was unavailable; source-reported distances and non-precise ARV rules were preserved.'})}
   }else diagnostics.stages.distanceVerification={status:'not_needed_or_unavailable'};
   await progress('validation',88,'Scoring sold comps, screening distressed/outlier sales, and building the investor-grade valuation.',{establishedCore:establishedCoreCount(resolved),compCount:comps.length,preciseArv:Boolean(compAnalysis.valuationReady),indicativeArv:Boolean(compAnalysis.indicativeReady)});
@@ -421,6 +441,9 @@ module.exports={
   configuredSources:()=>{const a=configs().map(x=>({name:x.name,type:'Authorized MLS / RESO Web API'}));if(regridToken())a.push({name:'Regrid',type:'Optional county / parcel records'});if(process.env.OPENAI_API_KEY)a.push({name:'Better Web Research',type:'Multi-source public property research'});return a},
   cacheKey,
   _norm:normMls,
+  _researchMlsSource:researchMlsSource,
+  _establishedCoreCount:establishedCoreCount,
+  _hav:hav,
   _parseAddress:parseAddress,
   _normRegrid:normRegrid,
   _researchRegrid:researchRegrid,
