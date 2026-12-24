@@ -2719,8 +2719,45 @@ app.post('/api/activity/heartbeat', requireAuth, async (req,res)=>{
   if(changed) await saveDB(req.db);
   res.json({ok:true,at:req.user.lastActiveAt||nowIso,notifications:notificationSummaryFor(req.db,req.user)});
 });
-app.get('/api/notifications', requireAuth, async (req,res)=>{const rows=(req.db.dealNotifications||[]).filter(n=>n.userId===req.user.id).sort((a,b)=>String(b.at).localeCompare(String(a.at))).slice(0,60);res.json({notifications:rows,unread:rows.filter(n=>!n.read).length});});
-app.post('/api/notifications/read', requireAuth, async (req,res)=>{for(const n of (req.db.dealNotifications||[]))if(n.userId===req.user.id)n.read=true;await saveDB(req.db);res.json({ok:true});});
+// Preserve delivery IDs so clearing history cannot trigger a duplicate match.
+async function updateNotificationHistory(req, clear) {
+  const store = require('./store');
+  const change = clear ? { read:true, dismissedAt:new Date().toISOString() } : { read:true };
+  if (!store.FILE_MODE) {
+    // Merge the change into the current row. A concurrent mark-read cannot undo a dismissal.
+    const rows = await store.sql(
+      "UPDATE kv_dealnotifications SET data = data || $2::jsonb, updated_at = now() " +
+      "WHERE data->>'userId' = $1 AND data->>'dismissedAt' IS NULL " +
+      (clear ? "" : "AND data->>'read' IS DISTINCT FROM 'true' ") + "RETURNING id",
+      [req.user.id, JSON.stringify(change)]
+    );
+    return rows.length;
+  }
+  const rows = (req.db.dealNotifications || []).filter(n =>
+    n.userId === req.user.id && !n.dismissedAt && (clear || !n.read));
+  for (const row of rows) Object.assign(row, change);
+  if (rows.length) await saveDB(req.db);
+  return rows.length;
+}
+app.get('/api/notifications', requireAuth, async (req,res) => {
+  const rows = (req.db.dealNotifications || []).filter(n => n.userId === req.user.id && !n.dismissedAt)
+    .sort((a,b) => String(b.at).localeCompare(String(a.at)));
+  res.json({notifications:rows.slice(0,60), unread:rows.filter(n => !n.read).length});
+});
+app.post('/api/notifications/read', requireAuth, async (req,res,next) => {
+  try {
+    await updateNotificationHistory(req, false);
+    res.json({ok:true});
+  } catch (error) { next(error); }
+});
+app.delete('/api/notifications', requireAuth, async (req,res,next) => {
+  if (req.body?.confirm !== 'deleteAll' || Object.keys(req.body).length !== 1)
+    return res.status(400).json({error:'Confirm deletion of your notification history.'});
+  try {
+    const deleted = await updateNotificationHistory(req, true);
+    res.json({ok:true, deleted});
+  } catch (error) { next(error); }
+});
 app.get('/api/admin/activity', requireAuth, requireAdmin, async (req,res)=>{
   const now=Date.now(), preset=String(req.query.preset||'24h'); let start;
   if(preset==='custom'&&/^\d{4}-\d{2}-\d{2}$/.test(String(req.query.start||''))){try{const r=require('./chartRanges').range(req.query);req.query.start=new Date(r.start).toISOString();req.query.end=new Date(r.end).toISOString();}catch(e){return res.status(400).json({error:e.message});}}
