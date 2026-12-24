@@ -35,7 +35,7 @@ assert.equal(resolved.subject.bedrooms,null);
 assert.equal(resolved.subject.bathrooms,null);
 assert.equal(resolved.fieldEvidence.bedrooms.status,'conflicting');
 
-// Two independent 3/2 sources can outvote one weaker conflicting source, but conflict stays visible.
+// Even two agreeing sources must not silently resolve an outstanding conflict.
 const webTwo={factEvidence:[
   {field:'bedrooms',value:3,source:'Web · Broker',sourceKey:'web:broker.example',sourceType:'Public web',reliability:80},
   {field:'bedrooms',value:3,source:'Web · County',sourceKey:'web:county.example',sourceType:'Public web',reliability:90},
@@ -43,9 +43,9 @@ const webTwo={factEvidence:[
   {field:'bathrooms',value:2,source:'Web · County',sourceKey:'web:county.example',sourceType:'Public web',reliability:90}
 ]};
 resolved=ds._resolveSubjectEvidence({address:'10 Main St, Trenton, NJ 08608',regridSubject:{source:'Regrid',sourceType:'County / parcel records',sourceKey:'regrid',address:'10 Main St',city:'Trenton',state:'NJ',postalCode:'08608',addressMatchScore:90,bedrooms:4,bathrooms:4},web:webTwo});
-assert.equal(resolved.subject.bedrooms,3);
-assert.equal(resolved.subject.bathrooms,2);
-assert.equal(resolved.fieldEvidence.bedrooms.status,'verified_with_conflict');
+assert.equal(resolved.subject.bedrooms,null);
+assert.equal(resolved.subject.bathrooms,null);
+assert.equal(resolved.fieldEvidence.bedrooms.status,'conflicting');
 assert.ok(resolved.conflicts.some(x=>x.field==='bedrooms'));
 
 const server=fs.readFileSync('server.js','utf8'),app=fs.readFileSync('public/app.js','utf8'),ai=fs.readFileSync('ai.js','utf8'),store=fs.readFileSync('store.js','utf8');
@@ -64,3 +64,4 @@ assert(app.includes('cached to save API/Netlify usage'),'cost-saving cache must 
 assert(ai.toLowerCase().includes('never select a disputed raw value'),'AI must not choose conflicting source values itself');
 assert(store.includes("'dealResearchCache'"),'research cache collection missing');
 console.log('v29.13 property truth + cost guardrails tests passed');
+
