@@ -1,0 +1,55 @@
+const assert=require('node:assert/strict');
+const ds=require('../dealSources');
+const di=require('../dealIntelligence');
+const address='12 Example Avenue, Test City, NJ 08520';
+const record={UnparsedAddress:'12 Example Ave',City:'Test City',StateOrProvince:'NJ',PostalCode:'08520',BedroomsTotal:3,BathroomsFull:2,BathroomsHalf:1,LivingArea:1700,YearBuilt:1990,PropertyType:'Single Family',ListingKey:'fixture-subject'};
+async function run(){
+  assert.equal(ds._parseAddress('12 Example Avenue, Test City NJ 08520').city,'Test City');
+  assert.equal(ds._parseAddress('12 Example Avenue, Test City 08520').city,'Test City');
+  assert.equal(ds._parseAddress('12 Example Avenue Test City 08520').city,'Test City');
+  assert.equal(ds._parseAddress('12 Example Avenue Test City NJ 08520').city,'Test City');
+  assert.equal(ds._parseAddress('12345 Example Avenue, Test City, NJ 08520').zip,'08520');
+  assert(ds._addressMatchScore(address,{address:'12 Other Avenue, Test City, NJ 08520'})<0);
+  assert(ds._addressMatchScore(address,{address:'12 Example Street, Test City, NJ 08520'})<0);
+  assert.equal(ds.cacheKey(address),ds.cacheKey('12 Example Ave Test City NJ 08520'));
+  assert(ds._evidenceDateGrounded('2025-03-19','Sold 2025-03-19'));
+  assert(ds._evidenceDateGrounded('2025-03-19','Sold March 19, 2025'));
+  assert(!ds._evidenceDateGrounded('2025-03-19','Sold 2025-03-18'));
+  const sale={address:'12 Example Ave',saleDate:'2025-03-19',salePrice:325000};
+  assert(ds._compEvidenceGrounded({...sale,evidenceText:'12 Example Avenue sold 2025-03-19 for $325,000'}));
+  assert(!ds._compEvidenceGrounded({...sale,evidenceText:'112 Example Avenue sold 2025-03-19 for $325,000'}));
+  assert(!ds._compEvidenceGrounded({...sale,evidenceText:'12 Other Avenue sold 2025-03-19 for $325,000'}));
+  assert(!ds._urlWasActuallySearched('https://example.com/other',['https://example.com/sold']));
+  assert.equal(ds._hav(null,null,40,-74),null);
+  assert.equal(ds._hav(40,-74,40,-74),0);
+  const parcel={source:'Regrid',sourceKey:'regrid',address:'12 Example Ave',city:'Test City',state:'NJ',postalCode:'08520',addressMatchScore:90,bedrooms:3,bathrooms:2.5,squareFootage:1700,yearBuilt:1990,propertyType:'Single Family',taxAmount:4200,lotSize:9000,parcelId:'fixture',saleDate:'2025-03-19',salePrice:325000};
+  let resolved=ds._resolveSubjectEvidence({address,regridSubject:parcel});
+  assert.equal(resolved.subject.bedrooms,null);
+  assert.equal(resolved.auxiliaryFacts.annualTaxes.value,4200);
+  assert.equal(resolved.auxiliaryFacts.annualTaxes.status,'recorded');
+  assert.equal(resolved.auxiliaryFacts.lotSizeSqFt.value,9000);
+  assert.equal(ds._resolveSubjectEvidence({address,regridSubject:{...parcel,address:'99 Example Ave'}}).auxiliaryFacts.annualTaxes.value,null);
+  const mls=ds._norm(record,'Fixture MLS');mls.addressMatchScore=90;
+  resolved=ds._resolveSubjectEvidence({address,regridSubject:parcel,mlsSubject:mls});
+  assert.equal(resolved.subject.bedrooms,3);
+  assert.equal(resolved.subject.bathrooms,2.5);
+  assert.equal(ds._establishedCoreCount(resolved),5);
+  const conflicting={factEvidence:[{field:'bedrooms',value:4,source:'Fixture county',sourceKey:'web:county.example',sourceKind:'county_assessor',reliability:98}]};
+  resolved=ds._resolveSubjectEvidence({address,regridSubject:parcel,mlsSubject:mls,web:conflicting});
+  assert.equal(resolved.subject.bedrooms,null);
+  assert.equal(resolved.fieldEvidence.bedrooms.status,'conflicting');
+  assert.equal(ds._comparisonSubject(resolved).bedrooms,null);
+  assert.equal(ds._establishedCoreCount(resolved),4);
+  assert.equal(di.dealValuationPrecision(resolved,{valuationReady:true,indicativeReady:true}),'withheld');
+  const before=global.fetch,requests=[];
+  try{
+    global.fetch=async url=>{const u=new URL(url);requests.push(u);const filter=u.searchParams.get('$filter');if(filter.includes('StandardStatus'))return {ok:false,status:503};if(filter.includes('StreetNumber eq'))return {ok:true,json:async()=>({value:[{...record,UnparsedAddress:'99 Example Ave'},record]})};return {ok:true,json:async()=>({value:[]})}};
+    const result=await ds._researchMlsSource({name:'Fixture',base:'https://fixture.invalid',token:'mock'},address,ds._parseAddress(address));
+    assert.equal(result.subject.address,'12 Example Ave');assert.equal(result.diagnostic.status,'matched_comp_error');
+    assert(requests.some(u=>u.searchParams.get('$orderby')==='CloseDate desc'));
+    assert.equal(result.comps.length,0);
+    const dist=await ds._verifyWebCompDistances({latitude:null,longitude:null},[{...sale,distanceMiles:null}]);assert.equal(dist.diagnostic.verified,0);
+  }finally{global.fetch=before}
+  console.log('Property retrieval: address formats, source grounding, parcel context, conflicts, valuation safeguards, MLS recovery and coordinates PASS');
+}
+run().catch(e=>{console.error(e);process.exitCode=1});
