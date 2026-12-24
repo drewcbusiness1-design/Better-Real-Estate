@@ -4,6 +4,7 @@ const helper=app.slice(app.indexOf('function dealValuationPrecision('),app.index
 assert.equal(helper,di.dealValuationPrecision.toString());
 const fixture=require('./fixtures/v29-40-bennington.json');
 const subject={bedrooms:4,bathrooms:2.5,squareFootage:1796,yearBuilt:1970,propertyType:'Townhouse'};
+const originalNow=Date.now;Date.now=()=>Date.parse(fixture.compGate.selected[0].retrievedAt);
 const ca=di.analyzeComps(subject,fixture.compGate.selected);
 assert(ca.indicativeReady);assert(!ca.valuationReady);assert.equal(ca.precision,'working_range');assert.equal(ca.confidence,'Low');assert(ca.workingEstimate>=415210&&ca.workingEstimate<=467111);
 const ev={identity:fixture.identity,fieldEvidence:fixture.fieldEvidence,subject};
@@ -16,4 +17,4 @@ assert.equal(di.dealValuationPrecision({...ev,identity:{...ev.identity,sufficien
 const weak=fixture.compGate.selected.map(x=>({...x,corroboratingSourceFamilies:[x.sourceFamily]}));assert(!di.analyzeComps(subject,weak).indicativeReady);
 assert(!di.analyzeComps(subject,fixture.compGate.selected.slice(0,2)).indicativeReady);
 const rejected={...fixture.compGate.selected[0],address:'Wrong type',propertyType:'Single family'};const screened=di.analyzeComps(subject,[...fixture.compGate.selected,rejected]);assert(screened.excluded.some(x=>x.address==='Wrong type'&&x.reasons.includes('non-comparable property type')));
-assert(app.includes('release:62'));console.log('v29.40 production comp fixture, corroborated working range, shared subject precision and excluded reasons: PASS');
+Date.now=originalNow;assert(app.includes('release:62'));console.log('v29.40 production comp fixture, corroborated working range, shared subject precision and excluded reasons: PASS');
