@@ -719,6 +719,22 @@ function observeWhyBetter(section) {
       observer.unobserve(target);
       if(target.matches('.svgicon')){
         target.classList.add('ink-visible');
+        const card=target.closest('.home-why-reason');
+        if(card){
+          const play=()=>{
+            if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+            target.classList.remove('sketch-play');
+            void target.offsetWidth;
+            target.classList.add('sketch-play','sketch-replay');
+          };
+          const auto=target.closest('[data-art="services"]')||window.matchMedia('(hover:none)').matches;
+          if(auto||card.matches(':hover'))target.classList.add('sketch-play');
+          target.addEventListener('animationend',event=>{
+            if(event.animationName==='better-ink'&&event.target===target.querySelector('svg :is(path,circle)'))target.classList.add('sketch-drawn');
+          });
+          card.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse'){if(target.classList.contains('sketch-drawn'))play();else target.classList.add('sketch-play')}});
+          card.addEventListener('focusin',e=>{if(e.target.matches(':focus-visible'))play()});
+        }
         continue;
       }
       target.classList.add('why-in-view');
@@ -734,9 +750,9 @@ function watchHomeIcons(root){
   if(!root||!whyMotionObserver)return;
   root.querySelectorAll('.home-why-art .svgicon,.homecap-icon .svgicon,.next-property .svgicon').forEach(icon=>{
     if(icon.classList.contains('ink-ready'))return;
-    for(const [i,path] of [...icon.querySelectorAll('svg > *')].entries()){
-      path.setAttribute('pathLength','1');
-      path.style.setProperty('--draw-delay',Math.min(i,4)*75+'ms');
+    for(const [i,path] of [...icon.querySelectorAll('svg :is(path,circle,rect,line,polyline,polygon)')].entries()){
+      path.setAttribute('pathLength','1');path.classList.add('ink-stroke');
+      path.style.setProperty('--draw-delay',(icon.closest('.next-property')?i*46:Math.min(i,4)*75)+'ms');
     }
     icon.classList.add('ink-ready');
     whyMotionObserver.observe(icon);
@@ -855,6 +871,57 @@ function renderHome() {
   return wrap;
 }
 
+// Decorative line art belongs only to the public homepage.
+function homeDrawing(kind) {
+  const drawings = {
+    property: `
+      <g stroke-width="2.4">
+        <path d="M16 174H141M164 174H306"/>
+        <path d="M57 149V98M61 97H42L79 54H114M179 54H230L257 97H244V156"/>
+        <path d="M206 54V34H224V54M203 34V28H227V34Z"/>
+        <path d="M79 95L151 26L223 95H210L151 39L92 95Z"/>
+        <path d="M96 93V173M206 93V173M58 103H95M207 103H243"/>
+        <path d="M111 104L120 92H182L191 104ZM115 110H187M116 105V166M123 111V166M180 111V166M187 105V166"/>
+        <path d="M137 166V118H166V166M143 124H160V141H143ZM151.5 124V141M143 132H160M159 152H160"/>
+        <path d="M111 166H192V170H111ZM106 174V170H197V174"/>
+        <path d="M67 117H86V145H67ZM76.5 117V145M67 129H86M64 145H89M216 117H235V145H216ZM225.5 117V145M216 129H235M213 145H238"/>
+        <circle cx="151" cy="70" r="11"/><path d="M140 70H162M151 59V81"/>
+        <path d="M48 174C35 174 34 156 48 155C50 142 69 144 70 156C79 151 88 158 86 166C92 167 92 174 86 174M84 160C87 148 106 147 107 160Q114 159 114 166"/>
+        <path d="M192 166C189 155 199 150 206 155C209 143 229 144 231 157Q245 151 248 166Q248 174 241 174"/>
+        <path d="M269 174V117M269 149L285 132M269 137L257 125M262 151C246 149 243 128 250 116C247 98 262 77 270 77C284 77 293 104 290 115C304 137 289 152 276 151"/>
+        <path d="M140 175Q138 186 110 197M165 175Q170 188 201 197M133 183H170M122 191H184"/>
+      </g>
+      <g stroke-width="1.65">
+        <path d="M98 116H108M98 126H108M98 136H108M98 146H108M194 116H204M194 126H204M194 136H204M194 146H204M111 83H128M174 83H191"/>
+        <path d="M48 164Q50 159 55 160M65 168L70 164M208 164Q210 157 217 158M228 166L232 163M23 174L19 167M27 174L31 164M285 174L281 167M289 174L293 163"/>
+        <path d="M33 182H65M75 182H82M225 182H262M269 182H276M54 190H70M232 190H241"/>
+        <circle cx="54" cy="38" r="12"/><path d="M54 16V20M54 56V60M32 38H36M72 38H76M38 22L41 25M67 51L70 54M38 54L41 51M67 25L70 22"/>
+        <path d="M248 49H299M254 49C251 39 258 34 265 36C268 20 287 24 287 37Q298 36 297 49"/>
+      </g>`,
+    network: `
+      <g class="more-left"><circle cx="11" cy="29" r="5.5"/><path d="M4 49V45Q4 37 15 39"/></g>
+      <g class="more-right"><circle cx="69" cy="29" r="5.5"/><path d="M76 49V45Q76 37 65 39"/></g>
+      <g class="pair"><circle cx="29" cy="30" r="8"/><path d="M14 56Q14 43 29 43T44 56Z"/>
+      <path d="M44 24A8 8 0 1 1 44 36M45 44Q65 40 65 56H51"/></g>`,
+    shop: `
+      <g class="sofa"><path d="M23 28V19Q23 13 29 13H51Q57 13 57 19V28M40 14V27M24 39V43M56 39V43"/>
+      <path d="M27 31H53V28A5 5 0 0 1 63 28V39H17V28A5 5 0 0 1 27 28Z"/></g>
+      <g class="basket"><path d="M14 35H66V42H14ZM18 42L23 62H57L62 42M31 49L32 55M40 49V55M49 49L48 55"/>
+      <path d="M25 35L35 20M55 35L45 20"/></g>`,
+    markets: `
+      <g class="fold-map"><path d="M14 24L31 17L49 24L66 17V56L49 63L31 56L14 63ZM31 17V56M49 24V63"/></g>
+      <g class="map-home"><path d="M21 36L40 18L59 36M26 33V51H54V33M36 51V38H44V51"/></g>`,
+    services: `
+      <g class="bolt"><path d="M51 18H60L65 26L60 34H51L46 26Z"/></g>
+      <g class="spanner"><path d="M52 11A16 16 0 0 0 37 31L13 55A7 7 0 0 0 23 65L47 41A16 16 0 0 0 69 29L61 37H50L43 26Z"/>
+      <circle cx="18.5" cy="59.5" r="1.8"/></g>`
+  };
+  const span=el('span',{class:'svgicon home-sketch','aria-hidden':'true'});
+  const size=kind==='property'?'0 0 320 210':'0 0 80 80';
+  span.innerHTML='<svg viewBox="'+size+'" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">'+drawings[kind]+'</svg>';
+  return span;
+}
+
 function renderWhyBetter() {
   const reasons = [
     ['network', 'Social media built for real estate', 'Follow investors, wholesalers, and service pros. See what they’re sharing in your market and build relationships around the work you do.', 'Explore the social network', 'Network & Messages'],
@@ -893,7 +960,7 @@ function renderWhyBetter() {
               event.currentTarget.parentElement.querySelector('.home-why-action').focus({ preventScroll: true });
               openHomeFeature(demo);
             }
-          },iconSvg(art,36))
+          },homeDrawing(art))
         ])
       ))
     ]));
@@ -901,13 +968,13 @@ function renderWhyBetter() {
 
 function renderHomeListing() {
   const content = el('div', { class: 'home-listing-content', 'aria-busy': 'true' });
-  const notice = el('p', { class: 'hint', role: 'status' }, 'Loading the latest listing…');
-  content.append(el('h2', {}, 'Latest listing'), notice);
+  const notice = el('p', { class: 'hint', role: 'status' }, 'Loading…');
+  content.append(notice);
   api('GET', '/api/public/deal-preview/buyer').then(({ property }) => {
-    if (property) content.appendChild(renderPublicPropertyCard(property));
+    if (property) content.append(el('h2', {}, 'Latest listing'),renderPublicPropertyCard(property));
     notice.textContent = '';
     if(!property)content.append(el('a',{class:'next-property',href:'/?view=compose'},[
-      iconSvg('home',44),el('strong',{},'Post the next property'),el('span',{},'Share a listing with Better members →')
+      homeDrawing('property'),el('strong',{},'Post the next property'),el('span',{},'Share a listing with Better members →')
     ]));
   }).catch(() => {
     notice.textContent = 'The latest listing is temporarily unavailable.';
