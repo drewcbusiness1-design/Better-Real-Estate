@@ -899,10 +899,22 @@ function homeDrawing(kind) {
         <path d="M248 49H299M254 49C251 39 258 34 265 36C268 20 287 24 287 37Q298 36 297 49"/>
       </g>`,
     network: `
-      <g class="more-left"><circle cx="11" cy="29" r="5.5"/><path d="M4 49V45Q4 37 15 39"/></g>
-      <g class="more-right"><circle cx="69" cy="29" r="5.5"/><path d="M76 49V45Q76 37 65 39"/></g>
-      <g class="pair"><circle cx="29" cy="30" r="8"/><path d="M14 56Q14 43 29 43T44 56Z"/>
-      <path d="M44 24A8 8 0 1 1 44 36M45 44Q65 40 65 56H51"/></g>`,
+      <g class="network-core">
+        <g class="more-left"><circle cx="11" cy="29" r="5.5"/><path d="M4 49V45Q4 37 15 39"/></g>
+        <g class="more-right"><circle cx="69" cy="29" r="5.5"/><path d="M76 49V45Q76 37 65 39"/></g>
+        <g class="pair"><circle cx="29" cy="30" r="8"/><path d="M14 56Q14 43 29 43T44 56Z"/>
+        <path d="M44 24A8 8 0 1 1 44 36M45 44Q65 40 65 56H51"/></g>
+      </g>
+      <g class="network-world" stroke-width="1.9">
+        <g class="network-links" stroke-width="1.2">
+          <path d="M19 20L26 28M40 20V27M61 20L54 28M15 39H19M65 39H61M19 60L26 52M40 60V51M61 60L54 52"/>
+          <path d="M25 12H32M48 12H55M25 67H32M48 67H55M12 24L8 31M68 24L72 31M12 54L8 47M68 54L72 47"/>
+        </g>
+        ${[[18,13],[40,13],[62,13],[8,39],[72,39],[18,66],[40,66],[62,66]].map(([x,y],i)=>`
+          <g class="network-person" transform="translate(${x} ${y})" style="--arrival:${[0,1,0,2,2,3,4,3][i]*95}ms">
+            <circle cy="-3.6" r="3.1"/><path d="M-5.8 6.6Q-5.8 1.2 0 1.2T5.8 6.6Z"/>
+          </g>`).join('')}
+      </g>`,
     shop: `
       <g class="sofa"><path d="M23 28V19Q23 13 29 13H51Q57 13 57 19V28M40 14V27M24 39V43M56 39V43"/>
       <path d="M27 31H53V28A5 5 0 0 1 63 28V39H17V28A5 5 0 0 1 27 28Z"/></g>

@@ -1891,7 +1891,13 @@ html:has(.home-preview-dialog[open]) { overflow: hidden; }
 .next-property strong{font-size:clamp(20px,2.1vw,30px);letter-spacing:-.04em;line-height:1.15}
 .next-property>span:last-child{color:var(--ink-soft);font-size:clamp(13px,1.1vw,16px);line-height:1.4}
 .next-property:is(:hover,:focus-visible){border-color:var(--accent)}
-.home-sketch :is(.more-left,.more-right,.sofa,.map-home){opacity:0}
+.home-sketch :is(.more-left,.more-right,.sofa,.map-home,.network-world){opacity:0}
+.home-sketch .network-core{transform-origin:40px 40px}
+.home-sketch .network-links{opacity:.48}
+@media(prefers-reduced-motion:reduce){
+ .home-sketch .network-core{transform:scale(.52)}
+ .home-sketch :is(.network-world,.more-left,.more-right){opacity:1}
+}
 .home-sketch .fold-map{transform-origin:40px 60px}
 .home-sketch :is(.bolt,.spanner){transform-origin:55px 26px}
 .home-sketch .bolt{stroke-width:2.5}
@@ -1901,6 +1907,11 @@ html:has(.home-preview-dialog[open]) { overflow: hidden; }
  .sketch-play.sketch-replay{--wait:0s}
  .sketch-play .more-left{animation:bre-guest 2s ease var(--wait) both;--in:9px}
  .sketch-play .more-right{animation:bre-guest 2s ease calc(var(--wait) + .12s) both;--in:-9px}
+ .sketch-play .network-core{animation:bre-network-zoom 1s cubic-bezier(.35,0,.18,1) calc(var(--wait) + 1.65s) both}
+ .sketch-play .network-world{animation:bre-network-reveal 1ms linear calc(var(--wait) + 2.16s) both}
+ .sketch-play .network-person{animation:bre-network-reveal .48s ease-out calc(var(--wait) + 2.16s + var(--arrival,0ms)) both}
+ .sketch-play .network-links{animation:bre-network-connect .65s ease-out calc(var(--wait) + 2.45s) both}
+ .homepublic .ink-ready.sketch-play .network-links path.ink-stroke{animation:bre-network-lines .65s ease-out calc(var(--wait) + 2.45s) both}
  .sketch-play .sofa{animation:bre-furnish 2s ease-in-out var(--wait) both}
  .sketch-play .basket{animation:bre-basket 2s ease-in-out var(--wait) both}
  .sketch-play .fold-map{animation:bre-flatten 2.2s ease-in-out var(--wait) both}
@@ -1908,7 +1919,11 @@ html:has(.home-preview-dialog[open]) { overflow: hidden; }
  .homepublic .ink-ready.sketch-play .map-home path.ink-stroke{animation:none;stroke-dasharray:inherit;stroke-dashoffset:inherit}
  .sketch-play .spanner{animation:bre-turn 1.55s ease-in-out var(--wait) both}
  .sketch-play .bolt{animation:bre-tighten 1.55s ease-in-out var(--wait) both}
- @keyframes bre-guest{0%,100%{opacity:0;transform:translate(var(--in),5px)}24%,80%{opacity:1;transform:translate(0)}}
+ @keyframes bre-guest{0%{opacity:0;transform:translate(var(--in),5px)}24%,100%{opacity:1;transform:translate(0)}}
+ @keyframes bre-network-zoom{from{transform:scale(1)}to{transform:scale(.52)}}
+ @keyframes bre-network-reveal{from{opacity:0}to{opacity:1}}
+ @keyframes bre-network-connect{from{opacity:0}to{opacity:.48}}
+ @keyframes bre-network-lines{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
  @keyframes bre-basket{0%,100%{transform:none}24%,79%{transform:translateY(8px) scale(.84,.7)}}
  @keyframes bre-furnish{0%,10%,100%{opacity:0;transform:translateY(32px) scale(.6);transform-origin:center}33%,74%{opacity:1;transform:translateY(-3px) scale(1);transform-origin:center}}
  @keyframes bre-flatten{0%,100%{transform:none}22%,81%{transform:translateY(5px) scale(1.12,.32) skewX(-14deg)}}
