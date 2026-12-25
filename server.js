@@ -957,6 +957,7 @@ app.delete('/api/me', requireAuth, async (req, res) => {
   req.db.supportThreads = (req.db.supportThreads || []).filter(t => t.userId !== userId);
   req.db.__writeSupportThreads = true;
   try { await privacyControls.cleanup(req.db,userId,privacyMedia); } catch(e) { return res.status(503).json({error:'Account deletion could not finish removing uploaded content. Please retry; the account has not been removed.'}); }
+  require('./opportunities').removeMember(req.db,userId);
   req.db.users = req.db.users.filter(u => u.id !== userId);
   await saveDB(req.db);
   if (!require('./store').FILE_MODE) await require('./store').sql('DELETE FROM kv_supportthreads WHERE id=$1', ['support-'+userId]);
@@ -2987,6 +2988,7 @@ app.get('/api/onboarding/first-look', requireAuth, async(req,res)=>{
   res.json({complete:!!req.user.settings?.firstLookCompleted,markets,deals,people,matches});
 });
 app.post('/api/onboarding/first-look/complete', requireAuth, async(req,res)=>{req.user.settings={...defaultSettings(),...(req.user.settings||{}),firstLookCompleted:true};await saveDB(req.db);res.json({ok:true});});
+require('./opportunities').register(app,{requireAuth,saveDB,cleanStates,isAffiliateOnlyUser,US_STATES});
 
 /* ============================ SELLER ANALYTICS ============================ */
 app.get('/api/listings/:id/analytics', requireAuth, async (req, res) => {
@@ -4148,6 +4150,7 @@ app.delete('/api/admin/users/:id', requireAuth, requireAdmin, async (req,res)=>{
   req.db.companyInvites=(req.db.companyInvites||[]).filter(x=>x.invitedBy!==id&&String(x.email||'').toLowerCase()!==String(target.email||'').toLowerCase());
   for(const o of (req.db.offers||[])){if(o.buyerId===id){o.buyerId='deleted:admin';o.buyerName='Deleted account';}if(o.sellerId===id)o.sellerId='deleted:admin';}
   try { await privacyControls.cleanup(req.db,id,privacyMedia); } catch(e) { return res.status(503).json({error:'Uploaded content cleanup failed. Account deletion has not completed; retry.'}); }
+  require('./opportunities').removeMember(req.db,id);
   req.db.users=req.db.users.filter(u=>u.id!==id);
   ensureFirst100FounderProgram(req.db);
   await saveDB(req.db);

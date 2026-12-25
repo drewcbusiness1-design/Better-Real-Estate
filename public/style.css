@@ -6,6 +6,7 @@
    ===================================================================== */
 
 :root[data-theme="light"]{
+  --icon-tile:#fff;
   --bg:#FAFAF8; --bg-elev:#FFFFFF; --surface:#FFFFFF;
   --surface-2:#F2F1EC; --surface-3:#E8E6DD;
   --ink:#111111; --ink-2:#3A3A38; --ink-soft:#63615C;
@@ -25,6 +26,7 @@
   --border:var(--line); --panel2:var(--surface-2); --ink-muted:var(--ink-soft); --accent-line:color-mix(in srgb,var(--accent) 42%,var(--line)); --danger:var(--clay-text);
 }
 :root[data-theme="dark"]{
+  --icon-tile:#090909;
   --bg:#0B0B0A; --bg-elev:#151513; --surface:#161614;
   --surface-2:#1F1F1C; --surface-3:#2A2A26;
   --ink:#F7F6F1; --ink-2:#CFCDC4; --ink-soft:#9C9A92;
@@ -1840,7 +1842,7 @@ html:has(.home-preview-dialog[open]) { overflow: hidden; }
 .home-tool-section button.homecap-row:focus-visible { outline-offset: -3px; }
 .homecap-icon {
   display: grid; place-items: center; width: 36px; height: 36px; border-radius: 9px;
-  background: var(--accent-soft); color: var(--accent-text);
+  background:var(--icon-tile);color:var(--accent);box-shadow:inset 0 0 0 1px var(--line);
 }
 .homecap-copy { display: grid; gap: 4px; }
 .homecap-copy b { font-size: 15px; }
@@ -1881,13 +1883,14 @@ html:has(.home-preview-dialog[open]) { overflow: hidden; }
   display: block; align-self: center; aspect-ratio: 1; overflow: hidden;
   border-radius: 11px; background: var(--surface-2); cursor: pointer;
 }
-.home-why-art::before {
-  content: ''; display: block; width: 100%; height: 100%;
-  background: var(--surface-2) url('/why-better-illustrations.webp') 0 0 / 200% 200% no-repeat;
-}
-.home-why-art[data-art="shop"]::before { background-position: right top; }
-.home-why-art[data-art="markets"]::before { background-position: left bottom; }
-.home-why-art[data-art="services"]::before { background-position: right bottom; }
+.home-why .home-why-art{display:grid;place-items:center;background:var(--icon-tile);color:var(--accent);box-shadow:inset 0 0 0 1px var(--line)}
+.home-why-art .svgicon svg{stroke-width:1.65}
+.next-property{display:flex;flex-direction:column;gap:10px;align-items:center;text-align:center;padding:40px 12px;border:1px solid var(--line-strong);border-radius:16px;color:var(--ink);background:var(--surface);text-decoration:none}
+.next-property .svgicon{color:var(--accent);background:var(--icon-tile);box-shadow:inset 0 0 0 1px var(--line);border-radius:18px;padding:14px;display:grid;place-items:center;width:auto;height:auto}
+.next-property strong{font-size:22px;letter-spacing:-.03em}
+.next-property>span:last-child{color:var(--ink-soft);font-size:14px}
+.next-property:hover{border-color:var(--accent)}
+
 .homefinal-actions a, .public-pricing-actions a, .home-product-action {
   display: inline-flex; align-items: center; justify-content: center; text-decoration: none;
 }
@@ -1923,15 +1926,14 @@ html:has(.home-preview-dialog[open]) { overflow: hidden; }
   .home-why-course { grid-template-columns: 75px minmax(0, 1fr); padding: 12px; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .home-why-art::before { transition: transform 380ms cubic-bezier(.2,.7,.25,1); }
-  .why-motion .home-why-reason.why-in-view .home-why-art { animation: why-art-arrive 470ms cubic-bezier(.2,.7,.25,1); }
-  .home-why-reason:focus-within .home-why-art::before { transform: scale(1.10); }
-  @media (hover: hover) {
-    .home-why-reason:hover .home-why-art::before { transform: scale(1.10); }
+  .homepublic .ink-ready svg > *{stroke-dasharray:1 1;stroke-dashoffset:1}
+  .homepublic .ink-ready.ink-visible svg > *{
+    animation:better-ink 680ms cubic-bezier(.32,.04,.2,1) var(--draw-delay,0ms) both;
   }
-  @keyframes why-art-arrive {
-    from { transform: translateY(5px) scale(.96); }
-    to { transform: translateY(0) scale(1); }
+  @keyframes better-ink{
+    from{stroke-dashoffset:1;opacity:0}
+    6%{opacity:1}
+    to{stroke-dashoffset:0;opacity:1}
   }
 }
 @supports (animation-timeline: view()) {
@@ -2037,20 +2039,6 @@ html:has(.home-preview-dialog[open]) { overflow: hidden; }
 .empty-actions>button{flex:1 1 130px;max-width:225px}
 .earn-shortcuts{justify-content:start;gap:20px}
 .earn-shortcuts a{color:var(--accent-text);text-underline-offset:4px}
-.homehero{padding-block:clamp(32px,5vw,70px)}
-.homehero h1{max-width:19ch;line-height:1.05;letter-spacing:-.042em}
-.homehero-copy>p{line-height:1.52;margin-bottom:22px}
-.homehero .home-paths{display:flex;align-items:stretch;flex-wrap:wrap;gap:10px}
-.homehero .home-paths>a{font-size:15px;font-weight:650;padding:12px 20px;border-radius:10px;min-height:46px}
-.homehero .home-app-store{margin-top:16px}
-.market-start{padding:clamp(16px,2.5vw,32px);border:1px solid var(--line);border-radius:18px;background:var(--surface)}
-.market-start>h2{font-size:clamp(21px,2vw,27px);letter-spacing:-.035em}
-.market-start button{display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;width:100%;color:var(--ink);padding:16px 0;border-radius:0;border:0;border-top:1px solid var(--line);background:transparent}
-.market-start button:last-child{padding-bottom:4px}
-.market-start b{font-size:16px}
-.market-start small{display:block;font-size:14px;font-weight:400;color:var(--ink-soft);margin-top:4px;line-height:1.4}
-.market-start button>span:last-child{font-size:21px;color:var(--accent-text)}
-.market-start button:hover b{text-decoration:underline;text-underline-offset:4px}
 .home-why-reason-copy,.home-why-course-copy,.personmeta,.membershiprow>*{min-width:0;overflow-wrap:anywhere}
 .home-why .home-why-action,.home-why .home-why-course-link{white-space:normal;overflow-wrap:anywhere;box-sizing:border-box;max-width:100%}
 .home-why .home-why-action{justify-content:center}
@@ -2079,10 +2067,6 @@ html:has(.home-preview-dialog[open]) { overflow: hidden; }
 @media(max-width:800px){
  .earn-programs{grid-template-columns:1fr}
  .public-earn{max-width:550px}
- .homehero-grid{grid-template-columns:1fr;gap:26px}
- .homehero h1{font-size:clamp(32px,8.8vw,46px)}
- .homehero-copy>p{font-size:16px}
- .market-start button{padding-block:12px}
 }
 @media(max-width:540px){
  .networkpage .networktabs{display:grid;width:100%;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
@@ -2092,7 +2076,6 @@ html:has(.home-preview-dialog[open]) { overflow: hidden; }
  .networkpage .personactions{gap:6px}
  .networkpage .personactions button{padding:7px 5px;min-height:42px}
  .shopactions>button,.empty-actions>button{flex:1 1 100%;max-width:none}
- .homehero .home-paths>a{flex:1 1 auto;padding-inline:10px}
  .home-why-reason{grid-template-columns:minmax(0,1fr) 72px}
  .home-why .home-why-action{padding-inline:8px}
  .home-why-course-link{display:inline-flex;text-align:center;justify-content:center}
@@ -2113,3 +2096,13 @@ body:has(.tabbar:not(:empty)){padding-bottom:calc(84px + env(safe-area-inset-bot
 html:has(.tabbar:not(:empty)){scroll-padding-bottom:calc(84px + env(safe-area-inset-bottom))}
 .statgrid>.statbox{min-width:0;overflow-wrap:anywhere;container-type:inline-size}
 .statgrid>.statbox .v{font-size:clamp(14px,18cqi,26px)}
+.jobboard>.jobrow:first-child h1{margin:0}
+.jobboard>.jobrow:first-child button{padding-inline:20px}
+.jobboard .jobrow>button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.job-tools{border-top:1px solid var(--line);margin-top:32px;padding-top:12px}
+.job-tools summary{cursor:pointer;font-weight:600;line-height:1.35;padding-block:14px}
+.job-confirm:not([hidden]){display:grid;gap:12px;padding:14px;border-radius:12px;background:var(--surface-2)}
+.jobboard .jobcard>button{width:100%}
+.jobboard .jobcard .jobrow button{flex:1 1 105px}
+.jobboard .jobcard textarea{resize:vertical;min-height:96px}
+.jobboard .jobcard[hidden],.job-confirm[hidden]{display:none}

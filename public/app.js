@@ -25,6 +25,8 @@ const el = (tag, attrs = {}, children = []) => {
 function iconSvg(name, size = 20) {
   const paths = {
     briefcase:'<rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V4h8v3M3 13h18M12 12v3"/>',
+    markets:'<path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16M15 5v16"/>',
+    services:'<path d="M14 6a5 5 0 0 0-1 5L4 19a2 2 0 0 0 3 3l8-9a5 5 0 0 0 6-6l-3 3-3-3 3-3a5 5 0 0 0-4 2Z"/>',
     home:'<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9 21v-7h6v7"/>',
     shop:'<path d="M4 7h16l-1 14H5L4 7Z"/><path d="M8 7a4 4 0 0 1 8 0"/>',
     plus:'<path d="M12 5v14M5 12h14"/>',
@@ -212,11 +214,11 @@ function applyRouteParams(params) {
   state.authDealIntent = requested === 'auth' ? dealIntent(params.get('intent')) : null;
   state.authPreviewId = state.authDealIntent === 'buyer' ? previewListingId(params.get('property')) : null;
   if (requested === 'auth' && params.get('next') === 'learn' && !state.authDealIntent) state.postAuthTarget = { view: 'learn' };
-  else if (requested === 'auth' && params.get('next') === 'jobs' && !state.authDealIntent && !state.companyInviteToken) state.postAuthTarget = {view:'jobs'};
-  else if (['jobs','learn'].includes(state.postAuthTarget?.view)) state.postAuthTarget = null;
+  else if (requested === 'auth' && ['jobs','compose'].includes(params.get('next')) && !state.authDealIntent && !state.companyInviteToken) state.postAuthTarget = {view:params.get('next')};
+  else if (['jobs','compose','learn'].includes(state.postAuthTarget?.view)) state.postAuthTarget = null;
   if (requested === 'preview') state.previewIntent = dealIntent(params.get('intent')) || 'buyer';
   if(requested==='auth'&&['login','signup'].includes(params.get('mode')))state.authMode=params.get('mode');
-  state.navigationWorkspace = params.get('workspace') === 'services' || ['services','servicesdirectory'].includes(requested) ? 'services' : 'main';
+  state.navigationWorkspace = ['services','servicesdirectory'].includes(requested) ? 'services' : 'main';
   if (requested && ROUTED_VIEWS.has(requested)) state.view = requested;
   pendingFeedRestoreId = !requested || requested === 'feed' ? params.get('feedItem') || null : null;
   if(state.view==='feed' || pendingFeedRestoreId){state.feedFocusId=pendingFeedRestoreId;state.feedMode=params.get('mode')==='following'?'following':'for-you';}
@@ -253,7 +255,7 @@ function routeUrl(view = state.view) {
     if (state.authDealIntent) p.set('intent', state.authDealIntent);
     if (state.authPreviewId) p.set('property', state.authPreviewId);
     if (state.postAuthTarget?.view === 'learn' && !state.authDealIntent && !state.companyInviteToken) p.set('next', 'learn');
-    if (state.postAuthTarget?.view === 'jobs' && !state.authDealIntent && !state.companyInviteToken) p.set('next','jobs');
+    if (['jobs','compose'].includes(state.postAuthTarget?.view) && !state.authDealIntent && !state.companyInviteToken) p.set('next',state.postAuthTarget.view);
   }
   if(view==='jobs'){if(state.jobsQuery)p.set('q',state.jobsQuery);if(state.jobsFilter)p.set('scope',state.jobsFilter);}
   if (view === 'compose' && state.composeEditId) p.set('id', state.composeEditId);
@@ -326,8 +328,8 @@ async function boot() {
   else if (state.resetToken) state.view = 'reset';
   else if (state.companyInviteToken && state.user) state.view = 'companyjoin';
   else if (state.user && requestedView === 'auth' && state.authDealIntent) Object.assign(state, dealPathDestination(state.authDealIntent, state.authPreviewId));
-  else if (state.user && requestedView === 'auth' && state.postAuthTarget?.view === 'jobs') {
-    state.view = 'jobs';
+  else if (state.user && requestedView === 'auth' && ['jobs','compose'].includes(state.postAuthTarget?.view)) {
+    state.view = state.postAuthTarget.view;
     state.postAuthTarget = null;
   }
   else if (state.user && requestedView === 'auth' && state.postAuthTarget?.view === 'learn') {
@@ -390,7 +392,7 @@ function startViewPolling(fn, ms = 5000) {
 function go(view, extra = {}, options = {}) {
   pendingFeedRestoreId = view === 'feed' ? extra.feedFocusId || null : null;
   if (view === 'feed') state.feedFocusId = pendingFeedRestoreId;
-  if(view==='auth'){state.authDealIntent=null;state.authPreviewId=null;} if(view!=='emailcenter'&&state.view==='emailcenter')state.emailRecipient=null; if(['services','servicesdirectory'].includes(view))state.navigationWorkspace='services';else if(view==='feed')state.navigationWorkspace='main'; if(view==='feedback')state.feedbackPage=state.view==='feedback'?(state.feedbackPage||'home'):state.view; if(view==='chat'&&!Object.prototype.hasOwnProperty.call(extra,'chatListingId'))state.chatListingId=null; if(view==='compose'&&!Object.prototype.hasOwnProperty.call(extra,'composeEditId')){state.composeEditId=null;state.composePhotos=[];if(!Object.prototype.hasOwnProperty.call(extra,'dealBuilderDraft'))state.dealBuilderDraft=null;} Object.assign(state, { view }, extra); writeRoute(options.replace ? 'replace' : 'push'); window.scrollTo(0, 0); render(); }
+  if(view==='auth'){state.authDealIntent=null;state.authPreviewId=null;} if(view!=='emailcenter'&&state.view==='emailcenter')state.emailRecipient=null; if(['services','servicesdirectory'].includes(view))state.navigationWorkspace='services';else state.navigationWorkspace='main'; if(view==='feedback')state.feedbackPage=state.view==='feedback'?(state.feedbackPage||'home'):state.view; if(view==='chat'&&!Object.prototype.hasOwnProperty.call(extra,'chatListingId'))state.chatListingId=null; if(view==='compose'&&!Object.prototype.hasOwnProperty.call(extra,'composeEditId')){state.composeEditId=null;state.composePhotos=[];if(!Object.prototype.hasOwnProperty.call(extra,'dealBuilderDraft'))state.dealBuilderDraft=null;} Object.assign(state, { view }, extra); writeRoute(options.replace ? 'replace' : 'push'); window.scrollTo(0, 0); render(); }
 function openListingDetail(listingOrId, photoIdx = 0) {
   const preview = listingOrId && typeof listingOrId === 'object' ? listingOrId : null;
   const id = String(preview?.id || listingOrId || '').trim();
@@ -688,10 +690,12 @@ function renderTabs() {
   const tabs = document.getElementById('tabbar');
   tabs.innerHTML = '';
   if (!state.user) return;
-  const items = hasRole(state.user,'affiliate') ? [['affiliate','grid','Affiliate'],['wallet','wallet','Wallet'],['settings','settings','Settings']] : state.navigationWorkspace==='services'||['services','servicesdirectory'].includes(state.view)?[['services','home','Services'],['servicesdirectory','search','Find services'],['messages','chat','Messages'],['network','network','Network'],['me','user','Profile']] : [[state.user.settings?.defaultDashboard==='services'?'services':'feed','home',state.user.settings?.defaultDashboard==='services'?'Services':'Feed'], ['shop','shop','Shop'], ['compose','plus','Post'], ['network','network','Network'], ['me','user','Profile']];
-  if(!hasRole(state.user,'affiliate'))items.splice(items.length-1,0,['jobs','briefcase','Jobs']);
+  const items = hasRole(state.user,'affiliate') ? [['affiliate','grid','Affiliate'],['wallet','wallet','Wallet'],['settings','settings','Settings']] : [
+    ['feed','home','Feed'],['shop','shop','Shop'],['compose','plus','Post'],
+    ['network','network','Network'],['jobs','briefcase','Jobs'],['me','user','Profile']
+  ];
   items.forEach(([v, ic, label]) => {
-    const active = state.view === v || (v === 'shop' && ['cart','shopitem','sellitem','shopmanage','shopedit'].includes(state.view));
+    const active = state.view === v || (v==='jobs'&&['services','servicesdirectory'].includes(state.view)) || (v === 'shop' && ['cart','shopitem','sellitem','shopmanage','shopedit'].includes(state.view));
     const icon = el('span', { class: 'ic' }, iconSvg(ic, 21));
     if (v === 'network' && state.friendRequestCount > 0) icon.appendChild(notificationBadge(state.friendRequestCount,'msgbadge tab-msgbadge'));
     if (v === 'me' && Number(state.notificationSummary?.profile||0)>0) icon.appendChild(notificationBadge(state.notificationSummary.profile,'msgbadge tab-msgbadge'));
@@ -705,6 +709,7 @@ let appRenderGeneration=0;
 let whyMotionObserver;
 function observeWhyBetter(section) {
   whyMotionObserver?.disconnect();
+  whyMotionObserver=null;
   if (!section || !window.IntersectionObserver || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   section.classList.add('why-motion');
   whyMotionObserver = new IntersectionObserver((entries, observer) => {
@@ -712,14 +717,31 @@ function observeWhyBetter(section) {
       if (entry.intersectionRatio < 0.32) continue;
       const target = entry.target;
       observer.unobserve(target);
+      if(target.matches('.svgicon')){
+        target.classList.add('ink-visible');
+        continue;
+      }
       target.classList.add('why-in-view');
       const dog = target.querySelector('.mascot-home');
       if (dog) waveWhyBetterDog(dog);
     }
   }, { threshold: 0.32 });
+  watchHomeIcons(section.closest('.homepublic'));
   section.querySelectorAll('.home-why-reason, .home-why-dog').forEach(element => whyMotionObserver.observe(element));
 }
 
+function watchHomeIcons(root){
+  if(!root||!whyMotionObserver)return;
+  root.querySelectorAll('.home-why-art .svgicon,.homecap-icon .svgicon,.next-property .svgicon').forEach(icon=>{
+    if(icon.classList.contains('ink-ready'))return;
+    for(const [i,path] of [...icon.querySelectorAll('svg > *')].entries()){
+      path.setAttribute('pathLength','1');
+      path.style.setProperty('--draw-delay',Math.min(i,4)*75+'ms');
+    }
+    icon.classList.add('ink-ready');
+    whyMotionObserver.observe(icon);
+  });
+}
 function waveWhyBetterDog(dog) {
   mascotPerform(dog, 'wave');
   let previous = performance.now();
@@ -805,7 +827,7 @@ function renderHome() {
     el('div', { class: 'homewide' }, [
       el('header', { class: 'home-section-heading' }, [
         el('h2', { id: 'home-tools-title' }, 'Try the tools'),
-        el('p', {}, 'Try a sample deal before you sign up.')
+        el('p', {}, 'Explore four workflows with sample data. No account needed.')
       ]),
       el('div', { class: 'homecap-panel' }, [
         capability('Better Dispo', 'Match a sample deal to buyers and draft a listing pitch', 'mail'),
@@ -835,24 +857,24 @@ function renderHome() {
 
 function renderWhyBetter() {
   const reasons = [
-    ['network', 'Social media built for real estate', 'Follow investors, wholesalers, and service pros. See what they’re sharing in your market and build relationships around the work you do.', 'Meet members', 'Network & Messages'],
-    ['shop', 'Furnish and finish a property', 'Shop for furniture, flooring, fixtures, and hardware. Members can also sell eligible items left over from a rehab.', 'Browse shop', 'Marketplace'],
-    ['markets', 'Where people are buying', 'Market Hubs show where Better members are looking to invest and where they’re posting properties, state by state.', 'See markets', 'Market Hubs'],
-    ['services', 'Hire a local pro', 'Find contractors and property pros by trade and area. See their work and request a quote in Better.', 'Find a pro', 'Property Services']
+    ['network', 'Social media built for real estate', 'Follow investors, wholesalers, and service pros. See what they’re sharing in your market and build relationships around the work you do.', 'Explore the social network', 'Network & Messages'],
+    ['shop', 'Furnish and finish a property', 'Shop for furniture, flooring, fixtures, and hardware. Members can also sell eligible items left over from a rehab.', 'Explore the shop', 'Marketplace'],
+    ['markets', 'See where the community is active', 'Market Hubs show where Better members are looking to invest and where they’re posting properties, state by state.', 'Explore Market Hubs', 'Market Hubs'],
+    ['services', 'A community for the trades, too', 'Find contractors and property pros by trade and area. See their work and request a quote in Better.', 'Explore property services', 'Property Services']
   ];
   return el('section', { id: 'why-better', class: 'home-why', tabindex: '-1', 'aria-labelledby': 'why-better-title' },
     el('div', { class: 'homewide home-why-layout' }, [
       el('div', { class: 'home-why-intro' }, [
         el('header', { class: 'home-section-heading' }, [
           el('h2', { id: 'why-better-title' }, 'Why Better'),
-          el('p', {}, 'A property link in one group, a buyer’s number in another, and a quote buried in your texts. Better brings those conversations and listings together.')
+          el('p', {}, 'Learn the business, meet your real estate community, and get a property ready for what’s next.')
         ]),
         el('div', { class: 'home-why-course' }, [
           el('div', { class: 'home-why-dog' },
             createBetterMascotRig({ variant: 'home', label: 'Better Dog, a golden retriever in sunglasses' })),
           el('div', { class: 'home-why-course-copy' }, [
-            el('h3', {}, 'New to wholesaling?'),
-            el('p', {}, 'Follow a deal from your first conversation with a seller to closing. Practice each step in Better.'),
+            el('h3', {}, 'Better teaches you how'),
+            el('p', {}, 'New to real estate? Start with the free Learn Wholesaling course. Learn what to do at each step, then practice it in the same tools you’ll use on your own deals.'),
             el('a', { class: 'btn-primary home-why-course-link', href: '/?view=learn' }, 'Learn wholesaling free')
           ])
         ])
@@ -871,7 +893,7 @@ function renderWhyBetter() {
               event.currentTarget.parentElement.querySelector('.home-why-action').focus({ preventScroll: true });
               openHomeFeature(demo);
             }
-          })
+          },iconSvg(art,36))
         ])
       ))
     ]));
@@ -883,20 +905,14 @@ function renderHomeListing() {
   content.append(el('h2', {}, 'Latest listing'), notice);
   api('GET', '/api/public/deal-preview/buyer').then(({ property }) => {
     if (property) content.appendChild(renderPublicPropertyCard(property));
-    else {
-      content.classList.add('market-start');
-      content.querySelector('h2').textContent='Who do you need?';
-      for(const [title,label,desc] of [
-        ['Buyers Looking','A buyer','Check budgets and target neighborhoods'],
-        ['Property Services','A local pro','Find help with repairs or a renovation'],
-        ['Network & Messages','A partner','Meet investors and wholesalers']
-      ])content.append(el('button',{type:'button','aria-haspopup':'dialog',onclick:()=>openHomeFeature(title)},[
-        el('span',{},[el('b',{},label),el('small',{},desc)]),el('span',{'aria-hidden':'true'},'→')]));
-    }
-    notice.remove();
+    notice.textContent = '';
+    if(!property)content.append(el('a',{class:'next-property',href:'/?view=compose'},[
+      iconSvg('home',44),el('strong',{},'Post the next property'),el('span',{},'Share a listing with Better members →')
+    ]));
   }).catch(() => {
     notice.textContent = 'The latest listing is temporarily unavailable.';
   }).finally(() => {
+    if(content.isConnected)watchHomeIcons(content);
     content.setAttribute('aria-busy', 'false');
     // A late hero card can move the anchor after the browser restores scroll.
     if (location.hash === '#why-better') requestAnimationFrame(() => {
@@ -1031,9 +1047,9 @@ function renderEarn() {
       : el('a', { href: '/?view=auth&mode=signup', class: 'btn-primary' }, 'Join to invite friends');
   const programs = [
     {
-      id: 'jobs', title: 'Property jobs', highlight: 'Hire a pro or offer your skills',
-      description: 'Need photos of a house or a crew for a cleanout? Find a local pro and request a quote.',
-      detail: 'If you do the work, list your services and track requests in Jobs. Arrange payment directly with the other member.',
+      id: 'jobs', title: 'Property jobs', highlight: 'Post a job or pick one up',
+      description: 'Need photos or a cleanout? Set a price and describe the work. Members can accept the job and message you.',
+      detail: 'Members pay each other directly. The worker confirms receipt in Jobs. Better does not hold or guarantee funds.',
       action: el('a',{class:'btn-primary',href:jobsLink},member?'Open Jobs':state.user?'Account settings':'Join Better')
     },
     {
@@ -1052,7 +1068,7 @@ function renderEarn() {
   return el('div', { class: 'page public-earn' }, [
     el('header', { class: 'earn-heading' }, [
       el('h1', {}, 'Earn with Better'),
-      el('p', {}, 'Find work through your service profile, earn affiliate commissions, or invite friends for Better Credits.')
+      el('p', {}, 'Pick up a local job, earn affiliate commissions, or invite friends for Better Credits.')
     ]),
     member ? el('div',{class:'earn-shortcuts'},[el('a',{href:'/?view=servicesdirectory'},'Find property services'),el('a',{href:'/?view=services'},'Offer your services')]) : null,
     el('div', { class: 'earn-programs' }, programs.map(program =>
@@ -1620,17 +1636,19 @@ const jobRoles={service:'Property services',buyer:'Buyer',seller:'Seller',lender
 function jobButton(label,onclick,primary=false){
  return el('button',{type:'button',class:primary?'btn-primary':'btn-ghost',onclick},label);
 }
-const jobsSandbox=['localhost','127.0.0.1','[::1]'].includes(location.hostname);
 async function renderJobs(){
  if(!state.user)return renderAuth();
  if(hasRole(state.user,'affiliate'))return el('section',{class:'page'},[el('h1',{},'Jobs'),el('p',{},'Property jobs require a real estate or service account.'),jobButton('Account settings',()=>go('settings'))]);
- const page=el('section',{class:'page jobboard'},[
-  el('h1',{},'Jobs'),el('p',{class:'sub'},'Request a quote or offer your services. Agree on the scope and payment directly with the other member.'),
+ const page=await renderJobBoard();
+ const quotes=el('details',{class:'job-tools'},[el('summary',{},'Service profiles & private quotes'),
   el('div',{class:'job-start'},[
-   jobButton('Find a local pro',()=>go('servicesdirectory'),true),
+   jobButton('Find a local pro',()=>go('servicesdirectory')),
    jobButton('My service profile',()=>go('services'))]),
   el('h2',{},'My quote requests')]);
- const records=el('div',{class:'job-requests'});page.append(records);
+ page.append(quotes);
+ quotes.addEventListener('toggle',async()=>{
+ if(!quotes.open||quotes.querySelector('.job-requests'))return;
+ const records=el('div',{class:'job-requests'});quotes.append(records);
  try{
   const result=await api('GET','/api/services/me');
   const mine=result.jobs.filter(j=>j.customerId===state.user.id||j.providerId===state.user.id);
@@ -1651,68 +1669,93 @@ async function renderJobs(){
    }
    if(!records.childElementCount)records.append(el('p',{class:'sub'},'No requests here yet. Quotes you request or receive will appear here.'));
   };
-  filter.onchange=draw;page.insertBefore(filter,records);draw();
+  filter.onchange=draw;quotes.insertBefore(filter,records);draw();
  }catch(e){records.append(el('p',{role:'alert'},'Couldn’t load your requests.'),jobButton('Try again',()=>render()))}
- if(jobsSandbox){
-  try{page.append(await renderTestBoard())}catch(e){if(e.status!==404&&e.status!==503)page.append(el('p',{role:'alert'},'Couldn’t load test jobs.'))}
- }
+ },false);
  return page;
 }
-async function renderTestBoard(){
+async function renderJobBoard(){
  const d=await api('GET','/api/jobs');
- if(!Array.isArray(d.jobs)||!Array.isArray(d.roles))return el('div');
+ if(!Array.isArray(d.jobs)||!Array.isArray(d.roles))throw Error('Jobs unavailable. Please refresh.');
  const page=el('section',{class:'page jobboard'});
  const form=el('form',{class:'jobcard',hidden:''});
  const list=el('div');
- const filter=el('select',{'aria-label':'Show jobs'},['Open jobs','My matches','My activity'].map(s=>el('option',{},s)));
+ const filter=el('select',{'aria-label':'Show jobs'},['Open jobs','My matches','My activity'].map(s=>el('option',{value:s},s==='My activity'?'My jobs':s)));
  filter.value=state.jobsFilter||'Open jobs';
- const q=el('input',{type:'search',placeholder:'Search by city, state or task',value:state.jobsQuery||''});
- const toggle=jobButton('Post a job',()=>{form.hidden=!form.hidden;if(!form.hidden)form.elements.title.focus()},true);
- page.append(el('div',{class:'jobrow'},[el('h2',{},'Test board'),toggle]),
- el('p',{class:'sub'},'Test board · Funding and payouts are simulated. Never send money to apply.'),form,el('div',{class:'jobrow'},[q,filter]),list);
- for(const [name,label,minlength,maxlength] of [['title','Job title',3,80],['scope','What should be delivered? Leave out private details.',10,1000],['city','City',2,60],['market','State code',2,2],['role','Who do you need?'],['budget','Fixed budget ($)'],['deadline','Apply by (UTC)']]){
+ const q=el('input',{'aria-label':'Search jobs',type:'search',placeholder:'Search by city, state or task',value:state.jobsQuery||''});
+ const toggle=jobButton('Post a job',()=>{form.hidden=!form.hidden;if(!form.hidden)form.elements.namedItem('title').focus()},true);
+ page.append(el('div',{class:'jobrow'},[el('h1',{},'Jobs'),toggle]),
+ el('p',{class:'sub'},'Members pay each other directly. Better doesn’t hold or guarantee payment. Never pay to accept a job.'),form,el('div',{class:'jobrow'},[q,filter]),list);
+ for(const [name,label,minlength,maxlength] of [['title','Job title',3,80],['scope','What should be delivered? Leave out private details.',10,1000],['city','City',2,60],['market','State',2,2],['role','Who do you need?'],['budget','Fixed budget ($)'],['deadline','Accept by (UTC)']]){
   const attrs={name,required:'',minlength,maxlength};
-  const control=name==='role'?el('select',attrs,d.roles.map(r=>el('option',{value:r},jobRoles[r]))):name==='scope'?el('textarea',attrs):el('input',{...attrs,...(name==='budget'?{type:'number',min:1,max:100000}:name==='deadline'?{type:'date'}:{type:'text'})});
+  const control=name==='market'?el('select',attrs,[el('option',{value:''},'Choose a state'),...d.states.map(st=>el('option',{value:st},st))]):name==='role'?el('select',attrs,d.roles.map(r=>el('option',{value:r},jobRoles[r]))):name==='scope'?el('textarea',attrs):el('input',{...attrs,...(name==='budget'?{type:'number',min:1,max:100000}:name==='deadline'?{type:'date'}:{type:'text'})});
   form.append(el('label',{},[label,control]));
  }
- const publish=el('button',{class:'btn-primary'},'Publish test job');
- form.append(publish);
+ form.elements.namedItem('market').value=d.markets?.[0]||'';
+ form.elements.namedItem('deadline').min=new Date().toISOString().slice(0,10);
+ const publish=el('button',{class:'btn-primary',type:'submit'},'Post job');
+ form.append(el('small',{},'Visible to members. The first verified member to accept gets the job. Agree on how to pay in Messages.'),publish,jobButton('Cancel',()=>{form.hidden=true;toggle.focus()}));
+
  async function send(button,path,b){
   if(button.disabled)return;
   button.disabled=true;
-  try{await api('POST',path,b);state.jobsFilter='My activity';state.jobsQuery='';writeRoute('replace');render();}
-  catch(e){toast(e.message,'err');button.disabled=false;}
+  try{const who=state.user.id;await api('POST',path,b);
+  if(state.user?.id!==who||state.view!=='jobs')return;
+  toast(b.key?'Job updated':'Job posted','ok');state.jobsFilter='My activity';state.jobsQuery='';writeRoute('replace');render();}
+  catch(e){toast(e.message,'err');button.disabled=false;if(e.status===409&&state.view==='jobs')render();}
  }
  form.onsubmit=e=>{e.preventDefault();const b=Object.fromEntries(new FormData(form));b.budget=Number(b.budget);send(publish,'/api/jobs',b)};
  function draw(){
   list.replaceChildren();
   state.jobsFilter=filter.value;state.jobsQuery=q.value;
+
   for(const j of d.jobs){
-   if(!(filter.selectedIndex===2?j.mine||j.applied:filter.selectedIndex===1?j.match:j.stage==='Open'))continue;
+   if(!(filter.selectedIndex===2?j.mine||j.assigned:filter.selectedIndex===1?j.match:j.stage==='Open'))continue;
    if(![j.title,j.market,j.city,j.scope,jobRoles[j.role]].join(' ').toLowerCase().includes(q.value.trim().toLowerCase()))continue;
    const card=el('article',{class:'jobcard'},[
-    el('div',{class:'jobrow'},[el('strong',{},'$'+j.budget.toLocaleString()),el('small',{},j.stage+(j.match?' · Match':'')+(j.applied&&j.stage==='Open'?' · Applied':''))]),
-    el('h2',{},j.title),el('small',{},j.city+', '+j.market+' · '+jobRoles[j.role]+' · Apply by '+j.deadline+' UTC'),el('p',{},j.scope)]);
+    el('div',{class:'jobrow'},[el('strong',{},'$'+j.budget.toLocaleString()),el('small',{},j.stage+(j.match?' · Match':'')+(j.mine?' · Your post':''))]),
+    el('h2',{},j.title),el('small',{},j.city+', '+j.market+' · '+jobRoles[j.role]+(j.stage==='Open'?' · Accept by '+j.deadline+' UTC':'')),el('p',{},j.scope)]);
    if(j.delivery)card.append(el('p',{},'Work submitted · '+j.delivery));
-   if(j.mine)card.append(el('b',{},'Applicants ('+j.applicants.length+')'));
-   for(const p of j.mine?j.applicants:[j.poster])if(p)card.append(el('div',{class:'jobrow'},[jobButton(p.name,()=>go('profile',{profileId:p.id})),jobButton('Message',()=>go('chat',{chatUserId:p.id}))]));
+   const contact=j.mine?j.worker:j.poster;
+   if(contact)card.append(el('div',{class:'jobrow'},[jobButton(contact.name,()=>go('profile',{profileId:contact.id})),jobButton('Message',()=>go('chat',{chatUserId:contact.id}))]));
+   if(j.sentAt)card.append(el('small',{},'Poster reported payment sent · '+new Date(j.sentAt).toLocaleString()));
+   if(j.receivedAt)card.append(el('small',{},'Worker confirmed receipt · '+new Date(j.receivedAt).toLocaleString()));
+   const notes={
+    'In progress':j.mine?'Message the worker to arrange details.':'Confirm the scope and payment method before starting.',
+    'Submitted':j.mine?'Review the work before approving.':'Waiting for the poster to review your work.',
+    'Payment due':j.mine?'Pay the worker directly, then mark payment sent.':'Waiting for direct payment from the poster.',
+    'Payment sent':j.mine?'Waiting for the worker to confirm receipt.':'Check your payment account before confirming.',
+    'Check payment':'Payment hasn’t arrived. Check the details together in Messages before taking further action.'
+   };
+   if(notes[j.stage])card.append(el('p',{class:'hint'},notes[j.stage]));
+   const panel=el('div',{class:'job-confirm',hidden:''});
    for(const a of j.actions){
     const btn=jobButton(a.label,()=>{
-     const b={key:a.key,target:a.target};
-     if(a.key==='submit'){b.delivery=prompt('Describe the completed work (5–1000 characters)');if(!b.delivery)return;}
-     else if(a.key!=='apply'&&!confirm(a.label+'? This is a test. No money moves.'))return;
-     send(btn,'/api/jobs/'+j.id,b);
-    },['fund','apply','release','submit'].includes(a.key));
+     const body={key:a.key,revision:j.revision};
+     const amount='$'+j.budget.toLocaleString();
+     const copy={accept:'Accept this job for '+amount+'? Confirm payment details directly with the poster.',close:'Remove this job from the board?',leave:'Release this job so another member can accept it?',submit:'Describe the finished work. Share any files privately in Messages.',approve:'Approve this work? You’ll need to pay '+amount+' directly to the worker.',revise:'Send the worker your requested changes in Messages. Return the job to them?',sent:'Have you already sent '+amount+' outside Better? This button does not send money.',receipt:'Have you received the full '+amount+'? This closes the job. Confirm only after checking your own account.',missing:'Mark this payment as missing?',recheck:'Have you checked the payment with the worker? This does not send money.'};
+     panel.hidden=false;
+     panel.replaceChildren(el('p',{},copy[a.key]));
+     const field=el('textarea',{'aria-label':'Work completed',maxlength:1000,rows:4});
+     if(a.key==='submit')panel.append(field);
+     const yes=jobButton('Confirm',()=>{
+       if(a.key==='submit'){body.delivery=field.value.trim();if(body.delivery.length<5)return toast('Describe the work in at least five characters.','err')}
+       send(yes,'/api/jobs/'+j.id,body);
+     },true);
+     panel.append(el('div',{class:'jobrow'},[jobButton('Cancel',()=>{panel.hidden=true;btn.focus()}),yes]));
+     (a.key==='submit'?field:yes).focus();
+    },!['leave','close','revise','missing'].includes(a.key));
     card.append(btn);
    }
+   card.append(panel);
    list.append(card);
   }
-  if(!list.childElementCount)list.append(el('p',{class:'sub'},'No jobs here yet. Try another filter or post a job.'));
+  if(!list.childElementCount)list.append(el('p',{class:'sub'},q.value?'No matching jobs. Try another search.':filter.selectedIndex===2?'Jobs you post or accept will appear here.':'No open jobs here yet. Post a job to get started.'));
  }
  q.oninput=filter.onchange=()=>{draw();writeRoute('replace')};draw();return page;
 }
 async function localSuggestions(markets){
- if(jobsSandbox){
+ {
   try{const board=await api('GET','/api/jobs');if(board.people&&board.markets)return board}catch{}
  }
  let people=[];
@@ -3488,8 +3531,8 @@ function tutorialStepsFor(tier=tutorialTier()){
  {view:'manageproperties',selector:'.manage-properties',min:0,release:84,title:'Manage your property posts',copy:'Open Manage my properties from Profile or Quick Options. Edit, mark sold or delete your own posts; deletion asks for confirmation.'},
  {view:'feedback',selector:'.feedback-page',min:0,release:83,title:'Private reports and feedback',copy:'Use the Better dog to report issues, suggest features and review admin replies. Screenshot attachments stay private to your report.'},
  {view:'admin',selector:'.advanced-charts',min:0,release:83,title:'Compare and style growth charts',copy:'Choose dates with optional times, compare months and switch line, bar or area charts. Current-month comparison defaults to matched elapsed days.'},
- {view:'services',selector:'.service-workspace',min:0,release:82,title:'Your service workspace',copy:'Publish services and areas, receive quote requests, reply in Messages and track jobs. Switch to Main dashboard anytime. Private notes are visible only to you. Free tools do not require a paid plan.'},
- {view:'servicesdirectory',selector:'.service-workspace',min:0,release:84,title:'Find property services',copy:'Services, Find services, Messages, Network and Profile stay in the service workspace. Main dashboard returns to the full platform. Search providers and request quotes; verify qualifications directly.'},
+ {view:'services',selector:'.service-workspace',min:0,release:82,title:'Your service workspace',copy:'Publish services and areas, receive quote requests, reply in Messages and track jobs. Tap Feed anytime. Private notes are visible only to you. Free tools do not require a paid plan.'},
+ {view:'servicesdirectory',selector:'.service-workspace',min:0,release:84,title:'Find property services',copy:'Your main tabs stay available while browsing services. Search providers and request quotes; verify qualifications directly.'},
  {view:'affiliate',selector:'.affiliate-center',min:0,release:73,title:'Individual commission agreements',copy:'Admin can propose a personal commission rate. Review and accept it in Affiliate Center to activate it for future eligible first paid memberships. A custom rate replaces automatic leaderboard increases until you accept a return to automatic rates. Past earnings keep their original rate.'},
  {view:'home',selector:'.home-listing-section',min:0,release:81,title:'See the latest property before joining',copy:'The latest listing sits beside Join Better. Select View property details to sign in or create an account and continue to that property.'},
  {view:'home',selector:'.homecap-panel',min:0,release:81,title:'Try a tool from the homepage',copy:'Use the Tools menu or Try the tools to explore buyer criteria, messages, distribution and team assignments with sample data. Visit Why Better to explore the social network, free course, Marketplace, Market Hubs, and property services. Visit Pricing to compare web plans.'},
@@ -5857,6 +5900,7 @@ function quickOptionCatalog(){
   {id:'feedback',title:'Report an issue',desc:'Private reports and feedback',view:'feedback'},
   {id:'services',title:'Service workspace',desc:'Profile, inquiries and jobs',view:'services'},
   {id:'titledirectory',title:'Title companies',desc:'Find and manage independent title contacts',view:'titledirectory'},
+  {id:'jobs',title:'Jobs',desc:'Post work or accept a job',view:'jobs'},
   {id:'servicesdirectory',title:'Find services',desc:'Property professionals near you',view:'servicesdirectory'},
   {id:'compose',title:'Post a property',desc:'Create or import a listing',view:'compose'},
   {id:'dealbuilder',title:'Analyze a deal',desc:'Open AI Deal Builder',view:'dealbuilder'},
@@ -6170,6 +6214,7 @@ function pageTerms() {
 function pagePrivacy() {
   return staticPage('Privacy Policy', 'Last updated November 4, 2026.', [
     [null, 'This policy explains what Better Real Estate collects, why we use it, which service providers may receive it, and the choices available to you.'],
+    ['Job board', 'Open jobs show your profile, task, location, deadline and price to signed-in members. Leave addresses and access details out of public posts. After acceptance the two members can see work submissions and self-reported payment status. Payment is arranged outside Better.'],
     ['Service profiles and jobs', 'If you offer services, your published business description, service categories, service areas, availability, price information and portfolio appear to signed-in members. Quote-request descriptions, general locations, reference photos, stages and dates are shared with the provider and requesting member. Provider notes remain visible only to the provider. Reference photos and portfolio images can be opened by anyone who has their image link, so do not upload private addresses or sensitive details. Inquiries also create a message between the requesting member and provider. Deleting an account removes its service profile and associated job records.'],
     ['Uploaded content and visibility', 'We store and process the content you choose to submit so Better can provide the relevant listing, messaging, document, portfolio and support features on the website and iPhone app. Depending on the feature, that includes hosting, formatting or resizing media, delivery and display to the intended audience. Publicly posted content and shared image links can be copied by recipients. Private messages, Field Notes and restricted documents are not made public by the content license in our Terms of Service; their access and retention limits are described below. Upload only material you have permission to share, and avoid unnecessary personal or confidential information. The Terms describe content permissions; this policy describes personal-data handling and does not replace separate advertising or AI-sharing choices.'],
     ['What we collect', 'Account information you give us, including your name, username, email address, phone number if you add one (required for a new admin-reviewed verification badge request, but not ordinary signup or email confirmation), profile photo, bio and optional market/location. If you use a Wholesale Teams workspace, we also collect company profile details, team membership, role, invitations and shared acquisition criteria. Content you post, including property listings, addresses, photos, notes, deal-import text and marketplace items. If you join a wholesaler or company buyer list, we collect the contact information and acquisition criteria you choose to submit and share those details with the specific wholesaler/company whose buyer-list page you used. Activity such as what you view, like/save, watch, unlock, offer on, buy or sell, people you follow, friend requests and friendships, messages you send through the site, selected investment markets, saved-search criteria, deal-pipeline activity, deal-room messages and documents you choose to upload, deal-calendar reminders and recent account activity used to show the site owner aggregate usage analytics and current active-user status. For shipped marketplace orders, we collect the delivery name, street address, apartment or unit, city, state, ZIP code and optional phone number needed to quote shipping and fulfil the order.'],

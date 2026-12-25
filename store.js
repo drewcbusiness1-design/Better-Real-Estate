@@ -28,6 +28,7 @@ try { ({ Pool } = require('pg')); } catch {}
 const affiliateAccounts = require('./affiliateAccounts');
 const policy = require('./policy');
 const COLLECTIONS = [
+  "opportunities",
   'websiteAiUsage','browsingUsage','nativePushDevices','nativeLiveActivities',
   'campaignOutreach',
   'acquisitionCampaigns',
@@ -194,6 +195,7 @@ async function saveDB(db) {
     if (!db.__writeSupportThreads && fsMod.existsSync(FILE_PATH)) out.supportThreads = JSON.parse(fsMod.readFileSync(FILE_PATH, 'utf8')).supportThreads || [];
     if(fsMod.existsSync(FILE_PATH)){
       const latest=JSON.parse(fsMod.readFileSync(FILE_PATH,'utf8'));
+      if(!db.__writeJobs)out.opportunities=latest.opportunities||[];
       if(!db.__writeCampaigns)out.acquisitionCampaigns=latest.acquisitionCampaigns||[];
       if(!db.__writeOutreach)out.campaignOutreach=latest.campaignOutreach||[];
       if(!db.__writeBrowsingUsage)out.browsingUsage=latest.browsingUsage||[];
