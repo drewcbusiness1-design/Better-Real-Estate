@@ -24,6 +24,7 @@ const el = (tag, attrs = {}, children = []) => {
 
 function iconSvg(name, size = 20) {
   const paths = {
+    briefcase:'<rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V4h8v3M3 13h18M12 12v3"/>',
     home:'<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9 21v-7h6v7"/>',
     shop:'<path d="M4 7h16l-1 14H5L4 7Z"/><path d="M8 7a4 4 0 0 1 8 0"/>',
     plus:'<path d="M12 5v14M5 12h14"/>',
@@ -180,7 +181,7 @@ const cents = c => '$' + (c / 100).toFixed(2).replace(/\.00$/, '');
 const initials = n => (n || '?').split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase();
 const applyTheme = t => document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light');
 
-const ROUTED_VIEWS = new Set(['manageproperties','feedback','services','servicesdirectory','preview','support','home','earn','pricing','auth','feed','detail','shop','cart','shopitem','sellitem','shopmanage','shopedit','orders','settings','me','profile','saved','messages','chat','network','workspace','upgrade','compose','buybox','promote','analytics','wallet','offers','boostpicker','companyworkspace','company','companyjoin','buyerportal','leaderboard','insights','admin','emailcenter','memberships','suppliers','fulfilment','reports','dealbuilder','buyercrm','commandcenter','search','savedsearches','pipeline','dealcalendar','markethubs','titledirectory','dealroom','transactionhub','affiliate','intake','learn','about','terms','privacy','contact','faq','forgot']);
+const ROUTED_VIEWS = new Set(['jobs','manageproperties','feedback','services','servicesdirectory','preview','support','home','earn','pricing','auth','feed','detail','shop','cart','shopitem','sellitem','shopmanage','shopedit','orders','settings','me','profile','saved','messages','chat','network','workspace','upgrade','compose','buybox','promote','analytics','wallet','offers','boostpicker','companyworkspace','company','companyjoin','buyerportal','leaderboard','insights','admin','emailcenter','memberships','suppliers','fulfilment','reports','dealbuilder','buyercrm','commandcenter','search','savedsearches','pipeline','dealcalendar','markethubs','titledirectory','dealroom','transactionhub','affiliate','intake','learn','about','terms','privacy','contact','faq','forgot']);
 const dealIntent = value => ['buyer', 'seller'].includes(value) ? value : null;
 const previewListingId = value => /^[a-z0-9_-]{1,80}$/i.test(value || '') ? value : null;
 
@@ -204,10 +205,15 @@ function continueDealPath(intent, listingId = null, mode = 'signup') {
 let pendingFeedRestoreId = null;
 function applyRouteParams(params) {
   const requested = params.get('view');
+  if(requested==='jobs'){
+    state.jobsQuery=params.get('q')||'';
+    state.jobsFilter=['Open jobs','My matches','My activity'].find(x=>x===params.get('scope'))||'Open jobs';
+  }
   state.authDealIntent = requested === 'auth' ? dealIntent(params.get('intent')) : null;
   state.authPreviewId = state.authDealIntent === 'buyer' ? previewListingId(params.get('property')) : null;
   if (requested === 'auth' && params.get('next') === 'learn' && !state.authDealIntent) state.postAuthTarget = { view: 'learn' };
-  else if (state.postAuthTarget?.view === 'learn') state.postAuthTarget = null;
+  else if (requested === 'auth' && params.get('next') === 'jobs' && !state.authDealIntent && !state.companyInviteToken) state.postAuthTarget = {view:'jobs'};
+  else if (['jobs','learn'].includes(state.postAuthTarget?.view)) state.postAuthTarget = null;
   if (requested === 'preview') state.previewIntent = dealIntent(params.get('intent')) || 'buyer';
   if(requested==='auth'&&['login','signup'].includes(params.get('mode')))state.authMode=params.get('mode');
   state.navigationWorkspace = params.get('workspace') === 'services' || ['services','servicesdirectory'].includes(requested) ? 'services' : 'main';
@@ -247,7 +253,9 @@ function routeUrl(view = state.view) {
     if (state.authDealIntent) p.set('intent', state.authDealIntent);
     if (state.authPreviewId) p.set('property', state.authPreviewId);
     if (state.postAuthTarget?.view === 'learn' && !state.authDealIntent && !state.companyInviteToken) p.set('next', 'learn');
+    if (state.postAuthTarget?.view === 'jobs' && !state.authDealIntent && !state.companyInviteToken) p.set('next','jobs');
   }
+  if(view==='jobs'){if(state.jobsQuery)p.set('q',state.jobsQuery);if(state.jobsFilter)p.set('scope',state.jobsFilter);}
   if (view === 'compose' && state.composeEditId) p.set('id', state.composeEditId);
   if (view === 'profile' && state.profileId) p.set('user', state.profileId);
   if(view === 'support' && state.supportThreadId) p.set('thread',state.supportThreadId);
@@ -318,6 +326,10 @@ async function boot() {
   else if (state.resetToken) state.view = 'reset';
   else if (state.companyInviteToken && state.user) state.view = 'companyjoin';
   else if (state.user && requestedView === 'auth' && state.authDealIntent) Object.assign(state, dealPathDestination(state.authDealIntent, state.authPreviewId));
+  else if (state.user && requestedView === 'auth' && state.postAuthTarget?.view === 'jobs') {
+    state.view = 'jobs';
+    state.postAuthTarget = null;
+  }
   else if (state.user && requestedView === 'auth' && state.postAuthTarget?.view === 'learn') {
     state.view = 'learn';
     state.guideCourseModule = state.user.settings?.guideCourseLastModule || 'foundations';
@@ -409,6 +421,7 @@ function render() {
   stopViewPolling(); renderTop(); renderTabs(); renderApp(); renderFooter();
   const founderWelcomePending=!!(((state.user?.founderLaunchPosition&&!state.user?.founderLaunchNoticeSeenAt)||(demoFounderPreview()&&!demoFounderPreviewDismissed()))&&!state.founderWelcomeOpen&&!state.founderWelcomeScheduled);
   if(founderWelcomePending){state.founderWelcomeScheduled=true;setTimeout(()=>{state.founderWelcomeScheduled=false;showFounderWelcome(false);},320);return;}
+  if(!state.user?.demo)return;
   if(state.launchTutorialAfterNav){state.launchTutorialAfterNav=false;setTimeout(()=>startTutorial(false),450);}
   else if(state.launchNewFeatureTutorial){state.launchNewFeatureTutorial=false;setTimeout(()=>startTutorial(false,true),450);}
   else if(state.launchProductUpdateTutorial){state.launchProductUpdateTutorial=false;setTimeout(()=>startTutorial(false,false,true),450);}
@@ -676,6 +689,7 @@ function renderTabs() {
   tabs.innerHTML = '';
   if (!state.user) return;
   const items = hasRole(state.user,'affiliate') ? [['affiliate','grid','Affiliate'],['wallet','wallet','Wallet'],['settings','settings','Settings']] : state.navigationWorkspace==='services'||['services','servicesdirectory'].includes(state.view)?[['services','home','Services'],['servicesdirectory','search','Find services'],['messages','chat','Messages'],['network','network','Network'],['me','user','Profile']] : [[state.user.settings?.defaultDashboard==='services'?'services':'feed','home',state.user.settings?.defaultDashboard==='services'?'Services':'Feed'], ['shop','shop','Shop'], ['compose','plus','Post'], ['network','network','Network'], ['me','user','Profile']];
+  if(!hasRole(state.user,'affiliate'))items.splice(items.length-1,0,['jobs','briefcase','Jobs']);
   items.forEach(([v, ic, label]) => {
     const active = state.view === v || (v === 'shop' && ['cart','shopitem','sellitem','shopmanage','shopedit'].includes(state.view));
     const icon = el('span', { class: 'ic' }, iconSvg(ic, 21));
@@ -729,7 +743,7 @@ async function renderApp() {
   app.innerHTML = '';
   const views = {
     manageproperties: renderManageProperties, feedback: renderFeedback, services: renderServices, servicesdirectory: renderServicesDirectory, preview: renderDealPreview, home: renderHome, auth: renderAuth, feed: renderFeed, detail: renderDetail,
-    compose: renderCompose, saved: renderSaved, messages: renderMessages, chat: renderChat, network: renderNetwork,
+    jobs: renderJobs, compose: renderCompose, saved: renderSaved, messages: renderMessages, chat: renderChat, network: renderNetwork,
     me: renderMe, profile: renderProfile, settings: renderSettings, buybox: renderBuyBox,
     promote: renderPromote, leaderboard: renderLeaderboard, admin: renderAdmin, emailcenter: renderEmailCenter, memberships: renderMemberships,
     wallet: renderWallet, shop: renderShop, cart: renderCart, shopitem: renderShopItem, sellitem: renderSellItem, shopmanage: renderShopManage, shopedit: renderShopEdit, offers: renderOffers,
@@ -756,7 +770,7 @@ async function renderApp() {
       state.detailPreview = null;
       if (preserveDetailScroll !== null && preserveDetailScroll > 0) requestAnimationFrame(() => window.scrollTo({ top: preserveDetailScroll, behavior: 'auto' }));
     }
-    if(state.user && requestedView==='feed') setTimeout(maybeShowFirstLoginPayoff,80);
+    if(state.user && ['feed','services'].includes(requestedView)) setTimeout(maybeShowFirstLoginPayoff,80);
   }
   catch (e) {
     if(routeLoadTimer)clearTimeout(routeLoadTimer);
@@ -791,7 +805,7 @@ function renderHome() {
     el('div', { class: 'homewide' }, [
       el('header', { class: 'home-section-heading' }, [
         el('h2', { id: 'home-tools-title' }, 'Try the tools'),
-        el('p', {}, 'Explore four workflows with sample data. No account needed.')
+        el('p', {}, 'Try a sample deal before you sign up.')
       ]),
       el('div', { class: 'homecap-panel' }, [
         capability('Better Dispo', 'Match a sample deal to buyers and draft a listing pitch', 'mail'),
@@ -821,24 +835,24 @@ function renderHome() {
 
 function renderWhyBetter() {
   const reasons = [
-    ['network', 'Social media built for real estate', 'Follow investors, wholesalers, and service pros. See what they’re sharing in your market and build relationships around the work you do.', 'Explore the social network', 'Network & Messages'],
-    ['shop', 'Furnish and finish a property', 'Shop for furniture, flooring, fixtures, and hardware. Members can also sell eligible items left over from a rehab.', 'Explore the shop', 'Marketplace'],
-    ['markets', 'See where the community is active', 'Market Hubs show where Better members are looking to invest and where they’re posting properties, state by state.', 'Explore Market Hubs', 'Market Hubs'],
-    ['services', 'A community for the trades, too', 'Find contractors and property pros by trade and area. See their work and request a quote in Better.', 'Explore property services', 'Property Services']
+    ['network', 'Social media built for real estate', 'Follow investors, wholesalers, and service pros. See what they’re sharing in your market and build relationships around the work you do.', 'Meet members', 'Network & Messages'],
+    ['shop', 'Furnish and finish a property', 'Shop for furniture, flooring, fixtures, and hardware. Members can also sell eligible items left over from a rehab.', 'Browse shop', 'Marketplace'],
+    ['markets', 'Where people are buying', 'Market Hubs show where Better members are looking to invest and where they’re posting properties, state by state.', 'See markets', 'Market Hubs'],
+    ['services', 'Hire a local pro', 'Find contractors and property pros by trade and area. See their work and request a quote in Better.', 'Find a pro', 'Property Services']
   ];
   return el('section', { id: 'why-better', class: 'home-why', tabindex: '-1', 'aria-labelledby': 'why-better-title' },
     el('div', { class: 'homewide home-why-layout' }, [
       el('div', { class: 'home-why-intro' }, [
         el('header', { class: 'home-section-heading' }, [
           el('h2', { id: 'why-better-title' }, 'Why Better'),
-          el('p', {}, 'Learn the business, meet your real estate community, and get a property ready for what’s next.')
+          el('p', {}, 'A property link in one group, a buyer’s number in another, and a quote buried in your texts. Better brings those conversations and listings together.')
         ]),
         el('div', { class: 'home-why-course' }, [
           el('div', { class: 'home-why-dog' },
             createBetterMascotRig({ variant: 'home', label: 'Better Dog, a golden retriever in sunglasses' })),
           el('div', { class: 'home-why-course-copy' }, [
-            el('h3', {}, 'Better teaches you how'),
-            el('p', {}, 'New to real estate? Start with the free Learn Wholesaling course. Learn what to do at each step, then practice it in the same tools you’ll use on your own deals.'),
+            el('h3', {}, 'New to wholesaling?'),
+            el('p', {}, 'Follow a deal from your first conversation with a seller to closing. Practice each step in Better.'),
             el('a', { class: 'btn-primary home-why-course-link', href: '/?view=learn' }, 'Learn wholesaling free')
           ])
         ])
@@ -869,7 +883,17 @@ function renderHomeListing() {
   content.append(el('h2', {}, 'Latest listing'), notice);
   api('GET', '/api/public/deal-preview/buyer').then(({ property }) => {
     if (property) content.appendChild(renderPublicPropertyCard(property));
-    notice.textContent = property ? '' : 'No current listings to preview.';
+    else {
+      content.classList.add('market-start');
+      content.querySelector('h2').textContent='Who do you need?';
+      for(const [title,label,desc] of [
+        ['Buyers Looking','A buyer','Check budgets and target neighborhoods'],
+        ['Property Services','A local pro','Find help with repairs or a renovation'],
+        ['Network & Messages','A partner','Meet investors and wholesalers']
+      ])content.append(el('button',{type:'button','aria-haspopup':'dialog',onclick:()=>openHomeFeature(title)},[
+        el('span',{},[el('b',{},label),el('small',{},desc)]),el('span',{'aria-hidden':'true'},'→')]));
+    }
+    notice.remove();
   }).catch(() => {
     notice.textContent = 'The latest listing is temporarily unavailable.';
   }).finally(() => {
@@ -994,6 +1018,8 @@ function capability(title, description, icon) {
 
 function renderEarn() {
   const referralCode = state.user?.referralCode;
+  const member = state.user && !hasRole(state.user,'affiliate');
+  const jobsLink = state.user && !member ? '/?view=settings' : '/?view=jobs';
   const reward = state.pricing?.referralBonus;
   const amount = typeof reward === 'number' && reward > 0 ? cents(reward) : '$1';
   const referralAction = referralCode
@@ -1002,34 +1028,36 @@ function renderEarn() {
     }) }, 'Share your referral link')
     : state.user
       ? el('a', { href: '/?view=me', class: 'btn-primary' }, 'Open your profile')
-      : el('a', { href: '/?view=auth&mode=signup', class: 'btn-primary' }, 'Join Better to refer friends');
+      : el('a', { href: '/?view=auth&mode=signup', class: 'btn-primary' }, 'Join to invite friends');
   const programs = [
     {
+      id: 'jobs', title: 'Property jobs', highlight: 'Hire a pro or offer your skills',
+      description: 'Need photos of a house or a crew for a cleanout? Find a local pro and request a quote.',
+      detail: 'If you do the work, list your services and track requests in Jobs. Arrange payment directly with the other member.',
+      action: el('a',{class:'btn-primary',href:jobsLink},member?'Open Jobs':state.user?'Account settings':'Join Better')
+    },
+    {
       id: 'affiliate', title: 'Affiliate program', highlight: '30% base cash commission',
-      description: 'Apply for affiliate access. Once approved, use your tracked link to promote Better. You earn a one-time commission on a referred customer’s first eligible paid membership.',
-      detail: 'Qualifying affiliates in the top five can earn up to 40% under the leaderboard rules. Earnings have a three-day hold before withdrawal. Free signups and renewals do not qualify.',
-      action: el('a', { href: '/?view=affiliate', class: 'btn-primary' }, state.user ? 'Open Affiliate Center' : 'Explore the affiliate program')
+      description: 'Approved affiliates earn a one-time commission on the first eligible paid membership bought through their link.',
+      detail: 'Eligible top-five affiliates can earn up to 40%. Withdrawals have a three-day hold. Free signups and renewals don’t qualify.',
+      action: el('a', { href: '/?view=affiliate', class: 'btn-primary' }, state.user ? 'Open Affiliate Center' : 'Affiliate details')
     },
     {
       id: 'referral', title: 'Referral program', highlight: amount + ' in Better Credits for each of you',
-      description: 'Share your personal referral link. If someone joins through it and completes their first qualifying purchase, you both receive Better Credits.',
-      detail: 'Use Better Credits on eligible Better purchases, including membership checkout. Credits cannot be withdrawn as cash.',
+      description: 'Invite a friend with your link. When they make their first qualifying purchase, you both get Better Credits.',
+      detail: 'Spend credits on eligible purchases, including memberships. Credits can’t be withdrawn as cash.',
       action: referralAction
-    },
-    {
-      id: 'careers', title: 'Future jobs', highlight: 'No positions listed',
-      description: 'As Better grows, we may open roles for people who want to help build and support our real estate community.',
-      detail: 'When a role opens, this page will list the position, requirements, and how to apply.'
     }
   ];
   return el('div', { class: 'page public-earn' }, [
     el('header', { class: 'earn-heading' }, [
       el('h1', {}, 'Earn with Better'),
-      el('p', {}, 'Earn cash commissions as an approved affiliate, invite friends for Better Credits, or check back for future roles.')
+      el('p', {}, 'Find work through your service profile, earn affiliate commissions, or invite friends for Better Credits.')
     ]),
+    member ? el('div',{class:'earn-shortcuts'},[el('a',{href:'/?view=servicesdirectory'},'Find property services'),el('a',{href:'/?view=services'},'Offer your services')]) : null,
     el('div', { class: 'earn-programs' }, programs.map(program =>
       el('article', { class: 'earn-program', 'aria-labelledby': 'earn-' + program.id }, [
-        el('div', { class: 'earn-program-art', 'data-program': program.id, 'aria-hidden': 'true' }),
+        el('span',{class:'earn-symbol','aria-hidden':'true'},iconSvg(({jobs:'briefcase',affiliate:'wallet',referral:'network'})[program.id],26)),
         el('div', { class: 'earn-program-content' }, [
           el('h2', { id: 'earn-' + program.id }, program.title),
           el('p', { class: 'earn-program-highlight' }, program.highlight),
@@ -1106,6 +1134,7 @@ function renderAuth() {
 
   if(isSignup)wrap.appendChild(el('p',{class:'hint'},'Verify your email to claim an available Founding Member spot among the first 50 eligible members. Signup alone does not reserve a spot. Affiliate-only accounts are excluded.'));
   const intent = state.companyInviteToken ? null : state.authDealIntent;
+  if (!state.companyInviteToken && state.postAuthTarget?.view === 'jobs') wrap.append(el('p',{class:'hint'},'Continue to Jobs to request a quote or offer your services.'));
   if (!state.companyInviteToken && state.postAuthTarget?.view === 'learn') {
     wrap.appendChild(el('p', { class: 'hint' }, 'Continue to the free Learn Wholesaling course.'));
   }
@@ -1155,7 +1184,7 @@ function renderAuth() {
       state.user = d.user; if (d.pricing) state.pricing = d.pricing;
       if (isSignup) {
         state.pendingReferral = null;
-        state.launchTutorialAfterNav = true;
+
         try { localStorage.removeItem('bre_referral_code'); localStorage.removeItem('bre_affiliate_code'); } catch {}
         state.pendingCampaign=null;try{localStorage.removeItem('bre_campaign');}catch{}
       }
@@ -1201,6 +1230,15 @@ function dailyBrowsingGate(u=state.browsing,signIn=false){
 }
 let dailyFeedCleanup=null;
 function stopDailyFeed(){if(dailyFeedCleanup){dailyFeedCleanup();dailyFeedCleanup=null;}}
+function emptyPropertyFeed(){
+ const following=state.feedMode==='following';
+ return el('section',{class:'empty empty-property'},[
+  el('h3',{},following?'No new listings from people you follow':'No properties to show right now'),
+  el('p',{},following?'Find more people in your market.':'See what buyers want or share a property of your own.'),
+  el('div',{class:'empty-actions'},[
+   jobButton(following?'Find people':'Buyers Looking',()=>go('network',{networkTab:following?'discover':'buyers'}),true),
+   jobButton('Post a property',()=>go('compose')),jobButton('Jobs',()=>go('jobs'))])]);
+}
 function renderDailyFeed(wrap,packet,context){
   const {state}=context;state.browsing=packet.browsing;
   const usage=packet.browsing;
@@ -1210,7 +1248,7 @@ function renderDailyFeed(wrap,packet,context){
   ]));
   if(packet.requiresSignIn){wrap.append(dailyBrowsingGate(usage,true));return wrap;}
   const listings=packet.feed||[];
-  if(!listings.length){wrap.append(el('div',{class:'empty'},[el('h3',{},'No properties in this view yet'),el('p',{},'Try For You, follow a property owner, or post a property.')]));return wrap;}
+  if(!listings.length){wrap.append(emptyPropertyFeed());return wrap;}
   const stream=el('div',{class:'daily-feed-stream','aria-label':'Property feed. Scroll vertically to the next property.'});
   const slots=listings.map(listing=>el('section',{class:'daily-feed-slot','data-listing-id':listing.id},propertyCard(listing,context)));
   stream.append(...slots);wrap.appendChild(stream);
@@ -1314,14 +1352,7 @@ async function renderFeed(context = liveUIContext()) {
   if(dash) wrap.insertBefore(el('div',{class:'feedcommand'},[el('div',{class:'feedcommand-stats'},[miniMetric(dash.matched,'Market matches'),miniMetric(dash.buyerMatches,'Buyer matches'),miniMetric(dash.pendingOffers,'Pending offers'),miniMetric(dash.upcoming?new Date(dash.upcoming.at).toLocaleDateString():'—','Next deadline')]) ]), wrap.firstChild);
   if(Array.isArray(packet.listingIds)&&!context.demo)return renderDailyFeed(wrap,packet,context);
   if (!feed.length && context.demo) { wrap.appendChild(el('div',{class:'empty'},[el('h3',{},'No sample properties in this view'),el('p',{},'Switch to For You to browse all sample properties. Save a property to try the Liked view; follow the sample buyer to explore Following.'),el('button',{class:'btn-ghost',onclick:()=>{state.feedMode='for-you';go('feed');}},'Browse sample properties')]));return wrap;}
-  if (!feed.length) {
-    wrap.appendChild(el('div', { class: 'empty' }, [
-      el('h3', {}, state.feedMode==='following'?'Your network is quiet. For now.':'Quiet in here. Let’s fix that.'),
-      el('p', {}, state.feedMode==='following'?'Follow active real estate people or switch to For You to discover deals.':'Post the first property and give buyers something worth opening Better for.'),
-      el('button', { class: 'btn-primary', style: 'margin-top:16px', onclick: () => go('compose') }, 'Post a property')
-    ]));
-    return wrap;
-  }
+  if (!feed.length) {wrap.append(emptyPropertyFeed());return wrap;}
   feed.forEach((l, i) => {
     const card = propertyCard(l, context);
     card.style.animationDelay = Math.min(i * 45, 400) + 'ms';
@@ -1585,16 +1616,146 @@ function showClosingCelebration(listing) {
     el('button',{class:'btn-ghost',onclick:()=>o.remove()},'Back to the deal')
   ])); document.body.appendChild(o);
 }
-async function maybeShowFirstLoginPayoff() {
-  if(!state.user || state.user.settings?.firstLookCompleted) return;
-  try { const d=await api('GET','/api/onboarding/first-look'); if(d.complete) return;
-    const o=el('div',{class:'first-look-overlay'}), card=el('div',{class:'first-look-card'});let markets=[...(state.user.investmentMarkets||[])];
-    card.append(el('div',{class:'eyebrow'},'MAKE BETTER YOURS'),el('h2',{},'Tell Better where you work.'),el('p',{class:'sub'},'Choose your markets so your first feed, people and buyer matches start relevant.'));
-    card.appendChild(statePicker(markets,x=>markets=x));
-    const btn=el('button',{class:'btn-primary'},'Show me my Better');btn.onclick=async()=>{try{await withButtonBusy(btn,async()=>{if(markets.length)await api('PATCH','/api/me/markets',{states:markets});await api('POST','/api/onboarding/first-look/complete',{});state.user.settings={...(state.user.settings||{}),firstLookCompleted:true};o.remove();const r=await api('GET','/api/onboarding/first-look');if(r.matches||r.people||r.deals)toast(`Ready: ${r.deals||0} relevant deals · ${r.people||0} people · ${r.matches||0} buyer matches`,'ok');render();});}catch(e){toast(e.message,'err')}};card.appendChild(btn);o.appendChild(card);document.body.appendChild(o);
-  } catch {}
+const jobRoles={service:'Property services',buyer:'Buyer',seller:'Seller',lender:'Lender'};
+function jobButton(label,onclick,primary=false){
+ return el('button',{type:'button',class:primary?'btn-primary':'btn-ghost',onclick},label);
 }
-
+const jobsSandbox=['localhost','127.0.0.1','[::1]'].includes(location.hostname);
+async function renderJobs(){
+ if(!state.user)return renderAuth();
+ if(hasRole(state.user,'affiliate'))return el('section',{class:'page'},[el('h1',{},'Jobs'),el('p',{},'Property jobs require a real estate or service account.'),jobButton('Account settings',()=>go('settings'))]);
+ const page=el('section',{class:'page jobboard'},[
+  el('h1',{},'Jobs'),el('p',{class:'sub'},'Request a quote or offer your services. Agree on the scope and payment directly with the other member.'),
+  el('div',{class:'job-start'},[
+   jobButton('Find a local pro',()=>go('servicesdirectory'),true),
+   jobButton('My service profile',()=>go('services'))]),
+  el('h2',{},'My quote requests')]);
+ const records=el('div',{class:'job-requests'});page.append(records);
+ try{
+  const result=await api('GET','/api/services/me');
+  const mine=result.jobs.filter(j=>j.customerId===state.user.id||j.providerId===state.user.id);
+  const filter=el('select',{'aria-label':'Quote requests'},['All requests','Received','Sent'].map(t=>el('option',{},t)));
+  const draw=()=>{
+   records.replaceChildren();
+   for(const j of mine){
+    const provider=j.providerId===state.user.id;
+    if(filter.selectedIndex===(provider?2:1))continue;
+    const other=provider?j.customerId:j.providerId;
+    const row=el('article',{class:'jobcard'},[
+     el('small',{},(provider?'Received from ':'Sent to ')+(provider?j.customerName:j.providerName)+' · '+j.stage),
+     el('h3',{},j.title),el('p',{},[j.area,j.scheduledDate].filter(Boolean).join(' · ')),
+     el('p',{},j.description)]);
+    if(other)row.append(jobButton('Message',()=>go('chat',{chatUserId:other})));
+    if(provider)row.append(jobButton('Manage work',()=>go('services')));
+    records.append(row);
+   }
+   if(!records.childElementCount)records.append(el('p',{class:'sub'},'No requests here yet. Quotes you request or receive will appear here.'));
+  };
+  filter.onchange=draw;page.insertBefore(filter,records);draw();
+ }catch(e){records.append(el('p',{role:'alert'},'Couldn’t load your requests.'),jobButton('Try again',()=>render()))}
+ if(jobsSandbox){
+  try{page.append(await renderTestBoard())}catch(e){if(e.status!==404&&e.status!==503)page.append(el('p',{role:'alert'},'Couldn’t load test jobs.'))}
+ }
+ return page;
+}
+async function renderTestBoard(){
+ const d=await api('GET','/api/jobs');
+ if(!Array.isArray(d.jobs)||!Array.isArray(d.roles))return el('div');
+ const page=el('section',{class:'page jobboard'});
+ const form=el('form',{class:'jobcard',hidden:''});
+ const list=el('div');
+ const filter=el('select',{'aria-label':'Show jobs'},['Open jobs','My matches','My activity'].map(s=>el('option',{},s)));
+ filter.value=state.jobsFilter||'Open jobs';
+ const q=el('input',{type:'search',placeholder:'Search by city, state or task',value:state.jobsQuery||''});
+ const toggle=jobButton('Post a job',()=>{form.hidden=!form.hidden;if(!form.hidden)form.elements.title.focus()},true);
+ page.append(el('div',{class:'jobrow'},[el('h2',{},'Test board'),toggle]),
+ el('p',{class:'sub'},'Test board · Funding and payouts are simulated. Never send money to apply.'),form,el('div',{class:'jobrow'},[q,filter]),list);
+ for(const [name,label,minlength,maxlength] of [['title','Job title',3,80],['scope','What should be delivered? Leave out private details.',10,1000],['city','City',2,60],['market','State code',2,2],['role','Who do you need?'],['budget','Fixed budget ($)'],['deadline','Apply by (UTC)']]){
+  const attrs={name,required:'',minlength,maxlength};
+  const control=name==='role'?el('select',attrs,d.roles.map(r=>el('option',{value:r},jobRoles[r]))):name==='scope'?el('textarea',attrs):el('input',{...attrs,...(name==='budget'?{type:'number',min:1,max:100000}:name==='deadline'?{type:'date'}:{type:'text'})});
+  form.append(el('label',{},[label,control]));
+ }
+ const publish=el('button',{class:'btn-primary'},'Publish test job');
+ form.append(publish);
+ async function send(button,path,b){
+  if(button.disabled)return;
+  button.disabled=true;
+  try{await api('POST',path,b);state.jobsFilter='My activity';state.jobsQuery='';writeRoute('replace');render();}
+  catch(e){toast(e.message,'err');button.disabled=false;}
+ }
+ form.onsubmit=e=>{e.preventDefault();const b=Object.fromEntries(new FormData(form));b.budget=Number(b.budget);send(publish,'/api/jobs',b)};
+ function draw(){
+  list.replaceChildren();
+  state.jobsFilter=filter.value;state.jobsQuery=q.value;
+  for(const j of d.jobs){
+   if(!(filter.selectedIndex===2?j.mine||j.applied:filter.selectedIndex===1?j.match:j.stage==='Open'))continue;
+   if(![j.title,j.market,j.city,j.scope,jobRoles[j.role]].join(' ').toLowerCase().includes(q.value.trim().toLowerCase()))continue;
+   const card=el('article',{class:'jobcard'},[
+    el('div',{class:'jobrow'},[el('strong',{},'$'+j.budget.toLocaleString()),el('small',{},j.stage+(j.match?' · Match':'')+(j.applied&&j.stage==='Open'?' · Applied':''))]),
+    el('h2',{},j.title),el('small',{},j.city+', '+j.market+' · '+jobRoles[j.role]+' · Apply by '+j.deadline+' UTC'),el('p',{},j.scope)]);
+   if(j.delivery)card.append(el('p',{},'Work submitted · '+j.delivery));
+   if(j.mine)card.append(el('b',{},'Applicants ('+j.applicants.length+')'));
+   for(const p of j.mine?j.applicants:[j.poster])if(p)card.append(el('div',{class:'jobrow'},[jobButton(p.name,()=>go('profile',{profileId:p.id})),jobButton('Message',()=>go('chat',{chatUserId:p.id}))]));
+   for(const a of j.actions){
+    const btn=jobButton(a.label,()=>{
+     const b={key:a.key,target:a.target};
+     if(a.key==='submit'){b.delivery=prompt('Describe the completed work (5–1000 characters)');if(!b.delivery)return;}
+     else if(a.key!=='apply'&&!confirm(a.label+'? This is a test. No money moves.'))return;
+     send(btn,'/api/jobs/'+j.id,b);
+    },['fund','apply','release','submit'].includes(a.key));
+    card.append(btn);
+   }
+   list.append(card);
+  }
+  if(!list.childElementCount)list.append(el('p',{class:'sub'},'No jobs here yet. Try another filter or post a job.'));
+ }
+ q.oninput=filter.onchange=()=>{draw();writeRoute('replace')};draw();return page;
+}
+async function localSuggestions(markets){
+ if(jobsSandbox){
+  try{const board=await api('GET','/api/jobs');if(board.people&&board.markets)return board}catch{}
+ }
+ let people=[];
+ if(markets.length){
+  const {users}=await api('GET','/api/network/users?sort=newest');
+  const preferred=hasRole(state.user,'seller')?'buyer':hasRole(state.user,'buyer')?'seller':'service';
+  people=users.filter(u=>u.id!==state.user.id&&!u.demo&&(u.markets||[]).some(m=>markets.includes(m)))
+   .sort((a,b)=>Number(hasRole(b,preferred))-Number(hasRole(a,preferred))).slice(0,3);
+ }
+ return {jobs:[],people,markets};
+}
+async function maybeShowFirstLoginPayoff(){
+ const user=state.user;
+ if(!user||user.demo||hasRole(user,'affiliate')||user.settings?.firstLookCompleted||state.founderWelcomeOpen||state.founderWelcomeScheduled||state.showingJobsWelcome)return;
+ state.showingJobsWelcome=true;
+ try{
+  let d=await localSuggestions(user.investmentMarkets||[]);
+  if(user.id!==state.user?.id||!['feed','services'].includes(state.view)||(await api('GET','/api/onboarding/first-look')).complete)return;
+  const card=el('section',{class:'first-look-card',role:'dialog','aria-label':'Your market'});
+  const overlay=el('div',{class:'first-look-overlay'},card);
+  let markets=[...d.markets];
+  function finish(view,extra={}){
+   overlay.remove();state.showingJobsWelcome=false;
+   user.settings={...user.settings,firstLookCompleted:true};
+   api('POST','/api/onboarding/first-look/complete',{}).catch(()=>toast('Could not save your welcome preference.','err'));
+   if(view)go(view,extra);
+  }
+  const skip=jobButton('Skip for now',()=>finish());
+  function show(){
+   card.replaceChildren(skip,el('h2',{},'In your market'),el('small',{},markets.join(' · ')));
+   const picks=d.jobs.filter(j=>j.match).slice(0,3);
+   if(!picks.length&&!d.people.length)card.append(el('p',{},'No local matches yet. You can still offer your services or browse Network.'));
+   for(const j of picks)card.append(jobButton('$'+j.budget+' · '+j.title,()=>{state.jobsFilter='My matches';state.jobsQuery=j.title;finish('jobs')},true));
+   for(const p of d.people)card.append(jobButton('View '+p.name,()=>finish('profile',{profileId:p.id})));
+   card.append(jobButton('Open Jobs',()=>finish('jobs')),jobButton('Network',()=>finish('network')));
+  }
+  if(markets.length)show();
+  else card.append(skip,el('h2',{},'Where do you work?'),statePicker(markets,x=>markets=x),jobButton('See local matches',async()=>{
+   try{if(!markets.length)return toast('Choose a state first.','err');const saved=await api('PATCH','/api/me/markets',{states:markets});user.investmentMarkets=markets=saved.states;d=await localSuggestions(markets);show()}catch(e){toast(e.message,'err')}
+  },true));
+  document.body.append(overlay);skip.focus();
+ }catch{}finally{if(!document.querySelector('.first-look-overlay'))state.showingJobsWelcome=false}
+}
 /* ================= DETAIL ================= */
 async function renderDetail(context = liveUIContext()) {
  const {state, api, go, render} = context;
@@ -4039,7 +4200,7 @@ async function renderNetwork() {
     tabs.appendChild(el('button', { class: state.networkTab === key ? 'active' : '', onclick: () => { state.networkTab = key; writeRoute('replace'); render(); } }, label));
   });
   wrap.appendChild(tabs);
-  wrap.appendChild(el('button',{class:'btn-ghost',onclick:()=>go('servicesdirectory')},'Find property services'));
+  wrap.appendChild(el('button',{class:'btn-ghost network-services',onclick:()=>go('servicesdirectory')},'Find property services'));
 
   if (state.networkTab === 'buyers') {
     const hero = el('div', { class: 'buyerslookinghero' }, [
@@ -5925,7 +6086,7 @@ function renderFooter() {
   f.innerHTML = '';
   const links = [['about','About'],['faq','FAQ'],['affiliate','Affiliate'],['terms','Terms'],['privacy','Privacy'],['contact','Contact']];
   const row = el('div', { class: 'footlinks' });
-  links.forEach(([v, l]) => row.appendChild(el('a', { onclick: () => go(v) }, l)));
+  links.forEach(([v, l]) => row.appendChild(el('a', { href:'/?view='+v, onclick: e => {if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();go(v)} }, l)));
   row.appendChild(el('a', { href: '/?view=earn' }, 'Earn'));
   row.appendChild(el('a', { href:'/guides/' }, 'Real estate guides'));
   window.BetterCookieNotice?.mountSettings(row);
@@ -6159,7 +6320,7 @@ async function renderSuppliers() {
   const kind = el('select', {}, kinds.map(k => el('option', { value: k.id }, k.label)));
   const markup = el('input', { type: 'number', value: 60 });
   const ship = el('input', { placeholder: '5-9', value: '5-9' });
-  const note = el('div', { class: 'hint' }, kinds[0].note);
+  const note = el('div', { class: 'hint' }, kinds[0]?.note || '');
   kind.onchange = () => { note.textContent = (kinds.find(k => k.id === kind.value) || {}).note || ''; };
 
   const addBox = el('div', { class: 'card', style: 'padding:18px' }, [
